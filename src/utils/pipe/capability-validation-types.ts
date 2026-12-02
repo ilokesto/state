@@ -3,7 +3,7 @@ import type {
   PipeMetadataCapabilities,
   PipeMiddlewareMetadata,
 } from './metadata-types.js';
-import type { PipeMetadataChain } from './validation-shared-types.js';
+import type { PipeCapabilityIds, PipeMetadataChain } from './validation-shared-types.js';
 
 declare const pipeCapabilityDiagnosticBrand: unique symbol;
 
@@ -54,12 +54,6 @@ export type PipeMissingCapabilityDiagnostic<
   '__pipeMissingCapabilityError',
   PipeCapabilityValidationDetail<Current, Next>
 >;
-
-/** Extracts capability IDs from a middleware's additions or requirements. */
-type PipeCapabilityIds<
-  Metadata extends PipeMiddlewareMetadata,
-  Key extends 'adds' | 'requires',
-> = PipeMetadataCapabilities<Metadata, Key>[number]['id'];
 
 /**
  * Checks a capability tuple for IDs already seen, accumulating each ID before

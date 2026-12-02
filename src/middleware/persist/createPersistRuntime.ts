@@ -145,20 +145,17 @@ export function createPersistRuntime<State, Persisted>(
       if (operation === 'hydrate' && cause instanceof PersistError) throw cause;
       throw new PersistError(operation, 'INVALID_DATA', 'Persist migration or decoder failed', cause);
     }
-    let restored: State | undefined;
-    if (decoded !== null) {
-      try {
-        const validated = validateState(store, options.restore(decoded.state, store.getState()));
-        if ('issues' in validated) {
-          throw new PersistError(operation, 'VALIDATION', 'Restored state failed validation', validated.issues);
-        }
-        restored = validated.value;
-      } catch (cause) {
-        throw cause instanceof PersistError ? cause :
-          new PersistError(operation, 'VALIDATION', 'Restored state validation failed', cause);
+    if (decoded === null) return null;
+    try {
+      const validated = validateState(store, options.restore(decoded.state, store.getState()));
+      if ('issues' in validated) {
+        throw new PersistError(operation, 'VALIDATION', 'Restored state failed validation', validated.issues);
       }
+      return { state: validated.value, migrated: decoded.migrated };
+    } catch (cause) {
+      throw cause instanceof PersistError ? cause :
+        new PersistError(operation, 'VALIDATION', 'Restored state validation failed', cause);
     }
-    return { decoded, restored };
   };
 
   const sync = (resolution?: PersistRehydrateOptions): Promise<void> => {
@@ -195,7 +192,7 @@ export function createPersistRuntime<State, Persisted>(
         throw new PersistError('sync', 'STORAGE', 'Could not read external state', cause);
       }
       if (!isCurrent()) return;
-      const { decoded, restored } = prepareRestore(payload, 'sync');
+      const restored = prepareRestore(payload, 'sync');
       if (!isCurrent()) return;
       const edited = wasPending || writer.hasPending() || store.getCommitSequence() !== committedAt;
       if (edited && resolution?.conflict === undefined) {
@@ -209,10 +206,10 @@ export function createPersistRuntime<State, Persisted>(
       }
       writer.discardForSync();
       let notificationError: PersistError | null = null;
-      if (decoded !== null) {
+      if (restored !== null) {
         resetRestoreBaseline(store);
         try {
-          store.replaceState(restored as State, restoreSource);
+          store.replaceState(restored.state, restoreSource);
         } catch (cause) {
           notificationError = new PersistError('notify', 'NOTIFICATION', 'Sync notification failed', cause);
         }
@@ -261,7 +258,7 @@ export function createPersistRuntime<State, Persisted>(
       throw new PersistError('hydrate', 'STORAGE', 'Could not read persisted state', cause);
     }
     assertCurrent();
-    const { decoded, restored } = prepareRestore(payload, 'hydrate');
+    const restored = prepareRestore(payload, 'hydrate');
     assertCurrent();
     const edited = store.getCommitSequence() !== createdAt;
     if (edited && resolution?.conflict === undefined) {
@@ -272,17 +269,17 @@ export function createPersistRuntime<State, Persisted>(
     // a retry. A clear triggered by its notifications still invalidates writes.
     cancelHydration = undefined;
     let notificationError: PersistError | null = null;
-    if (!keepCurrent && decoded !== null) {
+    if (!keepCurrent && restored !== null) {
       writer.discard();
       resetRestoreBaseline(store);
       try {
-        store.replaceState(restored as State, restoreSource);
+        store.replaceState(restored.state, restoreSource);
       } catch (cause) {
         // replaceState only throws after committing and draining notifications.
         notificationError = new PersistError('notify', 'NOTIFICATION', 'Restoration notification failed', cause);
       }
       // Reentrant user commits take priority over a migration rewrite.
-      if (decoded.migrated && !syncRequested && attempt === generation && !writer.hasPending()) {
+      if (restored.migrated && !syncRequested && attempt === generation && !writer.hasPending()) {
         enqueue(store.getState());
       }
     } else if (keepCurrent) {
