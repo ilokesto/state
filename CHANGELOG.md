@@ -1,5 +1,20 @@
 # @ilokesto/state
 
+## 2.1.2
+
+### Patch Changes
+
+- 0324cdc: Restore callable initial state on DevTools RESET without invoking it as an updater.
+- e1ba570: Allow direct updates to `undefined` on reducer-backed stores without invoking the reducer.
+- fdf9575: Reduce intermediate collection allocations for entity adapters without a sort comparer while preserving snapshot identity and insertion order.
+- e1ba570: Close the logger's console group even when a state update throws.
+
+  Report individual changed object keys even when one of them is named `value`.
+
+- 6785d34: Observe rejected async schema results while retaining synchronous validation rejection and the original error-handler exception.
+- e1ba570: Allow primitive initial states in compatible pipe builder chains, matching the runtime behavior.
+- ec45383: Release Svelte root and selected subscriptions when initial delivery throws, while preserving synchronous updates made during initial delivery.
+
 ## 2.1.1
 
 ### Patch Changes
