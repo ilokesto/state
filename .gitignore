@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .sisyphus/
+.omo/
 *.tgz
 OWNERSHIP.json
 *.tsbuildinfo
