@@ -50,3 +50,38 @@ test('Given logger options, when timestamp is explicitly false, then no timestam
   // Then
   expect(logs.some((arguments_) => arguments_.includes(RENDERED_TIME))).toBe(false);
 });
+
+test('logger: downstream update throws -> closes the console group and propagates the error', () => {
+  const group = spyOn(console, 'group').mockImplementation(() => undefined);
+  const groupEnd = spyOn(console, 'groupEnd').mockImplementation(() => undefined);
+  const log = spyOn(console, 'log').mockImplementation(() => undefined);
+  const store = pipe.use(logger()).create(0);
+  const failure = new Error('update failed');
+
+  try {
+    expect(() => store.setState(() => { throw failure; })).toThrow(failure);
+    expect(groupEnd).toHaveBeenCalledTimes(1);
+  } finally {
+    group.mockRestore();
+    groupEnd.mockRestore();
+    log.mockRestore();
+  }
+});
+
+test('logger: object with a value property changes -> logs individual changed keys', () => {
+  const group = spyOn(console, 'group').mockImplementation(() => undefined);
+  const groupEnd = spyOn(console, 'groupEnd').mockImplementation(() => undefined);
+  const log = spyOn(console, 'log').mockImplementation(() => undefined);
+  const store = pipe.use(logger({ diff: true })).create({ value: 1, count: 0 });
+
+  try {
+    store.setState({ value: 2, count: 3 });
+
+    expect(log).toHaveBeenCalledWith('  value: 1 → 2');
+    expect(log).toHaveBeenCalledWith('  count: 0 → 3');
+  } finally {
+    group.mockRestore();
+    groupEnd.mockRestore();
+    log.mockRestore();
+  }
+});

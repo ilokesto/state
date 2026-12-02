@@ -191,11 +191,11 @@ export type PipeStateCompatibility<
   Next,
   StateMismatchKind extends PipeStateMismatchKind = 'pipe',
 > = unknown extends Current
-  ? object
+  ? unknown
   : StateMismatchKind extends 'persist-decoder'
     ? PersistDecoderStateValidation<Current, Next>
     : [Next] extends [Current]
-      ? object
+      ? unknown
       : PipeStateCompatibilityDiagnostic<Current, Next>;
 
 export type PipeInitialStateValidation<NextState> = NextState extends Store<infer State>

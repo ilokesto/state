@@ -29,7 +29,8 @@ export const isStoreAction = <T, Action extends ReducerAction>(
   store: Store<T>,
   value: unknown,
 ): value is Action => {
-  return getDispatchedStoreAction(store) === value;
+  const action = getDispatchedStoreAction(store);
+  return action !== undefined && action === value;
 };
 
 /**

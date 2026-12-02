@@ -198,7 +198,7 @@ counterStore.getState().count;
 <details>
 <summary>개발</summary>
 
-Node 24.22.1과 pnpm 10.17.1을 사용하고 저장소 루트에서 실행하세요.
+Node 24.22.1과 pnpm 12.25.1을 사용하고 저장소 루트에서 실행하세요.
 `pnpm test`의 배포 결과물 테스트에는 Bun도 필요합니다.
 
 ```sh

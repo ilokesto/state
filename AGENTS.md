@@ -1,7 +1,7 @@
 # @ilokesto/state
 
 This repository owns one public library.
-Use Node 24.22.1 and pnpm 10.17.1. Run commands from this root.
+Use Node 24.22.1 and pnpm 12.25.1. Run commands from this root.
 
 - Keep the framework-agnostic core, ten export subpaths, middleware and all five
   framework adapters intact; `@ilokesto/store` is a registry dependency.
