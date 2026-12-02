@@ -57,7 +57,7 @@ export async function packRelease(root, destination) {
   assert.equal(names.length, 1, 'Expected exactly one package tarball');
   const tarball = path.join(destination, names[0]);
   const bytes = await readFile(tarball);
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b && bytes[9] === 0x13) {
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b && bytes[9] !== 0x03) {
     bytes[9] = 0x03;
     await writeFile(tarball, bytes);
   }
