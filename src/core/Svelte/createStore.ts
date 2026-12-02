@@ -5,7 +5,7 @@ import type { Readable, Subscriber, Unsubscriber, Updater } from 'svelte/store';
 import type { ReducerAction } from '../../types/ReduceFn.js';
 import { createDispatch } from '../shared/createDispatch.js';
 import { identity } from '../shared/identity.js';
-import { readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
+import { createSnapshotReader, readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
 import { shallow } from '../shared/shallow.js';
 import type { Selector, UseReadonlyState, UseReducer, UseState } from './types.js';
 
@@ -68,10 +68,7 @@ export function createStore<T, Action extends ReducerAction>(store: StoreApi<T>,
   const write = store.setState.bind(store);
   const subscribe = createReadable(store, identity<ReadonlySnapshot<T>>).subscribe;
   const select = <S>(selector: Selector<T, S>, equality?: EqualityFn<S>) => createReadable(store, selector, equality);
-  const readOnly = <S = T>(selector?: Selector<T, S>): S => {
-    const currentSelector = (selector ?? identity<ReadonlySnapshot<T>>) as Selector<T, S>;
-    return currentSelector(readonlySnapshot(store.getState()));
-  };
+  const readOnly = createSnapshotReader(store);
 
   if (isReduce) {
     return {
@@ -120,9 +117,6 @@ export function createReadonlyStore<T>(store: ReadableStore<T>): UseReadonlyStat
   return {
     subscribe: createReadable(store, identity<ReadonlySnapshot<T>>).subscribe,
     select: <S>(selector: Selector<T, S>, equality?: EqualityFn<S>) => createReadable(store, selector, equality),
-    readOnly: <S = ReadonlySnapshot<T>>(selector?: Selector<T, S>): S => {
-      const select = (selector ?? identity<ReadonlySnapshot<T>>) as Selector<T, S>;
-      return select(readonlySnapshot(store.getState()));
-    },
+    readOnly: createSnapshotReader(store),
   };
 }

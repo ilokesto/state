@@ -4,7 +4,10 @@ import { createPersistRuntime } from '../middleware/persist/createPersistRuntime
 import type { PersistStorageFactory } from '../middleware/persist/storage/PersistStorage.js';
 import { createResource } from './createResource.js';
 import type { ResourceResult } from './createResource.js';
+import { OutboxError, assertOutboxResponse, parseOutboxRecord, resolveOutboxConflict } from './outboxProtocol.js';
 import { dispose } from './storeCleanup.js';
+
+export { OutboxError } from './outboxProtocol.js';
 
 /** An application-assigned, globally unique idempotency key and its immutable operation. */
 export type OutboxRecord<Operation> = {
@@ -120,49 +123,6 @@ export type Outbox<Operation> = {
   readonly dispose: () => void;
 };
 
-/**
- * @description Identifies an outbox protocol or lifecycle failure by code.
- * Storage failures retain their original PersistError rather than being wrapped.
- * @example
- * ```ts
- * try {
- *   await outbox.enqueue({ id: 'invoice:42:submit', operation });
- * } catch (error) {
- *   if (error instanceof OutboxError && error.code === 'NOT_READY') {
- *     await outbox.rehydrate();
- *   } else {
- *     throw error;
- *   }
- * }
- * ```
- */
-export class OutboxError extends Error {
-  /**
-   * @description Creates a coded outbox failure with a message and optional error cause.
-   * @param {'CONFLICT' | 'DISPOSED' | 'INVALID_RECORD' | 'DUPLICATE_ID' | 'NOT_READY' | 'OFFLINE' | 'INVALID_RESPONSE'} code - Protocol or lifecycle failure category.
-   * @param {string} message - Human-readable explanation of the failure.
-   * @param {ErrorOptions} [options] - Standard error options, including an underlying cause.
-   * @example
-   * ```ts
-   * const error = new OutboxError(
-   *   'INVALID_RESPONSE',
-   *   'Transport returned an acknowledgement for a different operation',
-   *   { cause: response },
-   * );
-   * ```
-   */
-  constructor(
-    /** Stable category for distinguishing protocol and lifecycle failures. */
-    readonly code: 'INVALID_RECORD' | 'DUPLICATE_ID' | 'NOT_READY' | 'DISPOSED' |
-      'OFFLINE' | 'INVALID_RESPONSE' | 'CONFLICT',
-    message: string,
-    options?: ErrorOptions,
-  ) {
-    super(message, options);
-    this.name = 'OutboxError';
-  }
-}
-
 function validateDelay(delay: number): number {
   if (!Number.isFinite(delay) || delay < 0 || delay > 2_147_483_647) {
     throw new RangeError('Outbox retry delay must be between 0 and 2147483647');
@@ -240,21 +200,7 @@ export function createOutbox<Operation, Conflict = unknown>(
   type Batch = { readonly controller: AbortController; readonly promise: Promise<ResourceResult<void>> };
   let active: Batch | undefined;
 
-  const parseRecord = (value: unknown): OutboxRecord<Operation> => {
-    if (
-      typeof value !== 'object' || value === null ||
-      !('id' in value) || typeof value.id !== 'string' || value.id.trim().length === 0 ||
-      !('operation' in value)
-    ) {
-      throw new OutboxError('INVALID_RECORD', 'Outbox records require an ID and operation');
-    }
-    const operation = decode(structuredClone(value.operation));
-    if (operation === null) {
-      throw new OutboxError('INVALID_RECORD', 'Outbox operation failed decoding');
-    }
-    // Neither the caller nor a decoder retaining its input can change an accepted operation.
-    return { id: value.id, operation: structuredClone(operation) };
-  };
+  const parseRecord = (value: unknown): OutboxRecord<Operation> => parseOutboxRecord(value, decode);
   const persisted = createStore<Records>([]);
   const persistence = createPersistRuntime(persisted, {
     key, storage,
@@ -377,29 +323,14 @@ export function createOutbox<Operation, Conflict = unknown>(
           break;
         }
         assertSending(signal);
-        if (
-          typeof response !== 'object' || response === null || response.id !== record.id ||
-          (response.status !== 'ack' && response.status !== 'conflict') ||
-          (response.status === 'conflict' && !('conflict' in response))
-        ) {
-          throw new OutboxError('INVALID_RESPONSE', 'Transport must acknowledge the exact operation ID');
-        }
+        assertOutboxResponse(response, record.id);
         let replacement: OutboxRecord<Operation> | undefined;
         if (response.status === 'conflict') {
           const resolution = resolve
             ? await resolve(structuredClone(record), response.conflict, { signal, key })
             : { action: 'keep' as const };
           assertSending(signal);
-          if (resolution?.action === 'keep') {
-            throw new OutboxError('CONFLICT', 'Outbox conflict requires explicit resolution', {
-              cause: response.conflict,
-            });
-          }
-          if (resolution?.action === 'replace') {
-            replacement = parseRecord(resolution.record);
-          } else if (resolution?.action !== 'discard') {
-            throw new OutboxError('INVALID_RESPONSE', 'Invalid outbox conflict resolution');
-          }
+          replacement = resolveOutboxConflict(resolution, response, parseRecord);
         }
         await mutate(current => {
           assertSending(signal);

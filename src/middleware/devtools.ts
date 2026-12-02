@@ -1,6 +1,7 @@
 import { Store } from '@ilokesto/store';
 import { getDispatchedStoreAction, getStoreActionMetadata } from '../lib/actionMetadata.js';
 import { getStore } from '../lib/getStore.js';
+import { createCommitContextTracker } from '../lib/createCommitContextTracker.js';
 import { devtoolsRestoreSource, resetRestoreBaseline, restoreSource } from '../lib/restoreSource.js';
 import { validateState } from '../lib/stateValidation.js';
 import { registerStoreCleanup } from '../lib/storeCleanup.js';
@@ -104,9 +105,7 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
   let isDisposed = false;
   let isDispatchAction = false;
   const activeDispatches = new Set<object>();
-  const observations = new Map<number, DevtoolsObservation>();
-  let activeObservation: DevtoolsObservation | undefined;
-  let observedSequence = store.getCommitSequence();
+  const contexts = createCommitContextTracker<DevtoolsObservation>(store, () => !isDisposed);
 
   const reportError = (error: unknown): void => {
     console.error('Error sending state to devtools', error instanceof Error ? error : new Error(String(error)));
@@ -152,14 +151,12 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
 
   registerStoreCleanup(store, () => {
     isDisposed = true;
-    observations.clear();
+    contexts.clear();
   });
   initialize();
   if (isDisposed) return store;
   registerStoreCleanup(store, store.subscribeCommit((commit) => {
-    const observation = observations.get(commit.sequence) ?? activeObservation;
-    observedSequence = commit.sequence;
-    observations.delete(commit.sequence);
+    const observation = contexts.observe(commit.sequence);
     if (isDisposed || commit.source === devtoolsRestoreSource || observation?.suppressed) return;
     if (commit.source === restoreSource) {
       send(`${name}:persist/rehydrate`, commit.state);
@@ -246,22 +243,15 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
       action,
       suppressed: isDispatchAction,
     };
-    const previousObservation = activeObservation;
-    activeObservation = observation;
+    const endObservation = contexts.begin(observation, sequenceBefore);
     if (ownsMetadata) activeDispatches.add(metadata);
     try {
       next(nextState);
     } finally {
       if (ownsMetadata) activeDispatches.delete(metadata);
-      activeObservation = previousObservation;
       // FIFO notifications from reentrant writes outlive this scope. Associate
       // their actual sequences only after committing; nested scopes win.
-      if (!isDisposed) {
-        for (let sequence = Math.max(sequenceBefore, observedSequence) + 1;
-          sequence <= store.getCommitSequence(); sequence += 1) {
-          if (!observations.has(sequence)) observations.set(sequence, observation);
-        }
-      }
+      endObservation();
     }
   });
 

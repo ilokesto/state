@@ -4,7 +4,7 @@ import { createSignal, getOwner, onCleanup } from 'solid-js';
 import type { ReducerAction } from '../../types/ReduceFn.js';
 import { createDispatch } from '../shared/createDispatch.js';
 import { identity } from '../shared/identity.js';
-import { readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
+import { createSnapshotReader, readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
 import { shallow } from '../shared/shallow.js';
 import type { Selector, UseReadonlyState } from './types.js';
 
@@ -84,10 +84,7 @@ export function createUseAccessor<T, Action extends ReducerAction>(store: StoreA
     },
     {
       writeOnly: () => (isReduce ? dispatch : write),
-      readOnly: <S = T>(selector?: Selector<T, S>): S => {
-        const select = (selector ?? identity<ReadonlySnapshot<T>>) as Selector<T, S>;
-        return select(readonlySnapshot(store.getState()));
-      },
+      readOnly: createSnapshotReader(store),
     },
   );
 }
@@ -125,10 +122,7 @@ export function createReadonlyAccessor<T>(store: ReadableStore<T>): UseReadonlyS
       return { state: createSelection(store, select, equality) };
     },
     {
-      readOnly: <S = ReadonlySnapshot<T>>(selector?: Selector<T, S>): S => {
-        const select = (selector ?? identity<ReadonlySnapshot<T>>) as Selector<T, S>;
-        return select(readonlySnapshot(store.getState()));
-      },
+      readOnly: createSnapshotReader(store),
     },
   );
 }

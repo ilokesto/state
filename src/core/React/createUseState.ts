@@ -5,6 +5,7 @@ import { createDispatch } from '../shared/createDispatch.js';
 import type { ReducerAction } from '../../types/ReduceFn.js';
 import { identity } from '../shared/identity.js';
 import {
+  createSnapshotReader,
   readonlySnapshot,
   type ReadonlySnapshot,
 } from '../shared/readonlySnapshot.js';
@@ -98,13 +99,7 @@ export function createUseState<T, Action extends ReducerAction>(
 ): UseState<T> | UseReducer<T, Action> {
   const write = store.setState.bind(store);
 
-  function readOnly(): ReadonlySnapshot<T>;
-  function readOnly<S>(selector: Selector<T, S>): S;
-  function readOnly<S>(selector?: Selector<T, S>) {
-    const currentState = readonlySnapshot(store.getState());
-
-    return selector ? selector(currentState) : currentState;
-  }
+  const readOnly = createSnapshotReader(store);
 
   function createUseSelectedState<Writer>(writer: Writer) {
     function useSelectedState(): readonly [ReadonlySnapshot<T>, Writer];
@@ -161,11 +156,5 @@ export function createReadonlyState<T>(store: ReadableStore<T>): UseReadonlyStat
   function useSelectedState(selector?: Selector<T, unknown>, equality?: EqualityFn<unknown>) {
     return useStoreSelection(store, selector ?? identity<ReadonlySnapshot<T>>, equality);
   }
-  function readOnly(): ReadonlySnapshot<T>;
-  function readOnly<S>(selector: Selector<T, S>): S;
-  function readOnly(selector?: Selector<T, unknown>) {
-    const state = readonlySnapshot(store.getState());
-    return selector ? selector(state) : state;
-  }
-  return Object.assign(useSelectedState, { readOnly });
+  return Object.assign(useSelectedState, { readOnly: createSnapshotReader(store) });
 }

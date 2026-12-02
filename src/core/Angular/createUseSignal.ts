@@ -4,7 +4,7 @@ import { DestroyRef, inject, signal } from '@angular/core';
 import type { ReducerAction } from '../../types/ReduceFn.js';
 import { createDispatch } from '../shared/createDispatch.js';
 import { identity } from '../shared/identity.js';
-import { readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
+import { createSnapshotReader, readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
 import { shallow } from '../shared/shallow.js';
 import type { AngularOptions, Selector, UseReadonlyState } from './types.js';
 
@@ -100,10 +100,7 @@ export function createUseSignal<T, Action extends ReducerAction>(store: StoreApi
     },
     {
       writeOnly: () => (isReduce ? dispatch : write),
-      readOnly: <S = T>(selector?: Selector<T, S>): S => {
-        const select = (selector ?? identity<ReadonlySnapshot<T>>) as Selector<T, S>;
-        return select(readonlySnapshot(store.getState()));
-      },
+      readOnly: createSnapshotReader(store),
       subscribe,
     },
   );
@@ -149,10 +146,7 @@ export function createReadonlySignal<T>(store: ReadableStore<T>): UseReadonlySta
       return { state, subscribe };
     },
     {
-      readOnly: <S = ReadonlySnapshot<T>>(selector?: Selector<T, S>): S => {
-        const select = (selector ?? identity<ReadonlySnapshot<T>>) as Selector<T, S>;
-        return select(readonlySnapshot(store.getState()));
-      },
+      readOnly: createSnapshotReader(store),
       subscribe,
     },
   );
