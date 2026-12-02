@@ -4,5 +4,5 @@ packages:
 
 linkWorkspacePackages: false
 
-onlyBuiltDependencies:
-  - esbuild
+allowBuilds:
+  esbuild: true

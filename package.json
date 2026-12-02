@@ -19,7 +19,7 @@
     "changeset:status": "changeset status",
     "version-packages": "changeset version && pnpm install --lockfile-only"
   },
-  "packageManager": "pnpm@10.17.1",
+  "packageManager": "pnpm@12.25.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ilokesto/state.git"
@@ -138,12 +138,12 @@
     "@types/react": "^19.1.6",
     "immer": "^9.0.12",
     "react": "19.2.8",
+    "react-dom": "19.2.8",
     "solid-js": "^1.9.12",
     "svelte": "^5.55.3",
     "typescript": "^6.0.2",
     "vue": "^3.5.32",
     "xstate": "5.33.3",
-    "yaml": "2.8.2",
-    "react-dom": "19.2.8"
+    "yaml": "2.8.2"
   }
 }
