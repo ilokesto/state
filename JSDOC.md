@@ -1,8 +1,10 @@
 # Runtime JSDoc contract
 
 Run `pnpm lint:jsdoc`. The pinned TypeScript compiler checks every runtime
-export in `src`, not just package barrels. `pnpm test:tooling` runs the checker
-and its fixture tests, so `pnpm test` and Verify CI enforce the same contract.
+export in `src`, not just package barrels. `pnpm test:tooling` runs the checker,
+virtual compiler fixtures, and declaration JSDoc tests against the existing
+`dist/` output, so `pnpm test` and Verify CI enforce both source and emitted
+documentation contracts without another build.
 The CLI defaults to the current working directory. For another worktree, run
 `node scripts/check-jsdoc.mjs /path/to/worktree` (or `pnpm lint:jsdoc /path/to/worktree`).
 Alternatively, use `node scripts/check-jsdoc.mjs --project /path/to/tsconfig.json`;
