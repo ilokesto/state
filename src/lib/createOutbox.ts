@@ -293,19 +293,29 @@ export function createOutbox<Operation, Conflict = unknown>(
     if (!online) throw new OutboxError('OFFLINE', 'Outbox is offline');
   };
 
+  const acceptRecords = (next: Records): void => {
+    records = next;
+    for (const record of records) usedIds.add(record.id);
+    error = null;
+  };
+
+  const failDelivery = (id: string, cause: unknown): void => {
+    inflight = undefined;
+    failures.set(id, cause);
+    error = cause;
+    publish();
+  };
+
   // Serialize read-modify-write transactions, not network calls. ACKs always
   // remove from the newest queue, so concurrent enqueues cannot be overwritten.
   const mutate = (update: (current: Records) => Records): Promise<void> => {
     const result = mutations.then(async () => {
       assertReady();
       const next = update(records);
-      if (next === records) return;
       persisted.set(structuredClone(next));
       await persistence.flush();
       assertReady();
-      records = next;
-      for (const record of records) usedIds.add(record.id);
-      error = null;
+      acceptRecords(next);
       publish();
     }).catch((cause: unknown) => {
       if (!disposed) {
@@ -359,10 +369,7 @@ export function createOutbox<Operation, Conflict = unknown>(
             const delay = validateDelay(typeof delayMs === 'function' ? delayMs(attempt, cause) : delayMs);
             // The policy callback is user code and can cancel or dispose.
             assertSending(signal);
-            inflight = undefined;
-            failures.set(record.id, cause);
-            error = cause;
-            publish();
+            failDelivery(record.id, cause);
             assertSending(signal);
             await backoff(delay, signal);
             continue;
@@ -408,10 +415,7 @@ export function createOutbox<Operation, Conflict = unknown>(
         publish();
       } catch (cause) {
         if (!signal.aborted && !disposed) {
-          inflight = undefined;
-          failures.set(record.id, cause);
-          error = cause;
-          publish();
+          failDelivery(record.id, cause);
         }
         throw cause;
       }
@@ -446,10 +450,8 @@ export function createOutbox<Operation, Conflict = unknown>(
         publish();
         await persistence.rehydrate();
         if (disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
-        records = structuredClone(persisted.getState());
-        for (const record of records) usedIds.add(record.id);
+        acceptRecords(structuredClone(persisted.getState()));
         hydration = 'ready';
-        error = null;
         publish();
       }).catch((cause: unknown) => {
         if (!disposed) {
@@ -485,7 +487,8 @@ export function createOutbox<Operation, Conflict = unknown>(
         });
       }
       const controller = new AbortController();
-      const target = mutations.then(() => records.slice());
+      // Queue mutations replace the array; retaining its reference is a finite snapshot.
+      const target = mutations.then(() => records);
       const batch: Batch = {
         controller,
         // Publish ownership before invoking user transport/subscribers.

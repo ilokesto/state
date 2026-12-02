@@ -27,10 +27,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === 'object' && value !== null;
 };
 
-const getValueForKey = (value: unknown, key: string) => {
-  return isRecord(value) ? value[key] : value;
-};
-
 const applyLogger = <T>(initialState: T | Store<T>, options: LoggerOptions) => {
   const store = getStore(initialState);
   const isProduction = typeof process !== 'undefined' && process.env.NODE_ENV === 'production';
@@ -52,40 +48,44 @@ const applyLogger = <T>(initialState: T | Store<T>, options: LoggerOptions) => {
       console.group(logTitle);
     }
 
-    if (options.timestamp) {
-      console.log('Time:', time);
-    }
-
-    console.log('Previous state:', prevState);
-
-    next(nextState);
-    const newState = store.getState();
-
-    console.log('Next state:', newState);
-
-    if (options.diff) {
-      try {
-        console.log('Changes:');
-        const changes = getObjectDiff(prevState, newState);
-
-        if ('value' in changes) {
-          console.log(
-            `  Value changed: ${JSON.stringify(prevState)} → ${JSON.stringify(newState)}`,
-          );
-        } else {
-          Object.keys(changes).forEach((key) => {
-            const prevValue = getValueForKey(prevState, key);
-            const nextValue = getValueForKey(newState, key);
-
-            console.log(`  ${key}: ${JSON.stringify(prevValue)} → ${JSON.stringify(nextValue)}`);
-          });
-        }
-      } catch {
-        console.log('Could not calculate changes');
+    try {
+      if (options.timestamp) {
+        console.log('Time:', time);
       }
-    }
 
-    console.groupEnd();
+      console.log('Previous state:', prevState);
+
+      next(nextState);
+      const newState = store.getState();
+
+      console.log('Next state:', newState);
+
+      if (options.diff) {
+        try {
+          console.log('Changes:');
+          const previous: unknown = prevState;
+          const current: unknown = newState;
+          if (!isRecord(previous) || !isRecord(current)) {
+            if (prevState !== newState) {
+              console.log(
+                `  Value changed: ${JSON.stringify(prevState)} → ${JSON.stringify(newState)}`,
+              );
+            }
+          } else {
+            getObjectDiff(previous, current).forEach((key) => {
+              const prevValue = previous[key];
+              const nextValue = current[key];
+
+              console.log(`  ${key}: ${JSON.stringify(prevValue)} → ${JSON.stringify(nextValue)}`);
+            });
+          }
+        } catch {
+          console.log('Could not calculate changes');
+        }
+      }
+    } finally {
+      console.groupEnd();
+    }
   });
 
   return store;
@@ -142,31 +142,14 @@ export function logger(options?: LoggerOptions): LoggerPipeMiddleware {
   } as const);
 }
 
-function getObjectDiff(prev: unknown, next: unknown) {
-  const changes: Record<string, boolean> = {};
+function getObjectDiff(prev: Record<string, unknown>, next: Record<string, unknown>): string[] {
+  const allKeys = new Set([...Object.keys(prev), ...Object.keys(next)]);
 
-  if (typeof prev !== 'object' || prev === null || typeof next !== 'object' || next === null) {
-    if (prev !== next) {
-      changes['value'] = true;
-    }
-
-    return changes;
-  }
-
-  const allKeys = new Set([...Object.keys(prev as object), ...Object.keys(next as object)]);
-
-  allKeys.forEach((key) => {
+  return [...allKeys].filter((key) => {
     try {
-      const prevValue = (prev as Record<string, unknown>)[key];
-      const nextValue = (next as Record<string, unknown>)[key];
-
-      if (JSON.stringify(prevValue) !== JSON.stringify(nextValue)) {
-        changes[key] = true;
-      }
+      return JSON.stringify(prev[key]) !== JSON.stringify(next[key]);
     } catch {
-      changes[key] = true;
+      return true;
     }
   });
-
-  return changes;
 }

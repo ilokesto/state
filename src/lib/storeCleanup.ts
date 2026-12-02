@@ -95,11 +95,6 @@ export function dispose<T>(store: StoreApi<T>): void {
     try {
       entry.cleanup();
     } catch (error) {
-      if (error instanceof Error) {
-        errors.push(error);
-        continue;
-      }
-
       errors.push(error);
     }
   }

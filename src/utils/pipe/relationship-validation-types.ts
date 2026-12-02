@@ -1,6 +1,12 @@
-import type { PipeMiddlewareMetadata, PipeRelationshipKey } from './metadata-types.js';
+import type { PipeMiddlewareMetadata } from './metadata-types.js';
 import type { PipeDiagnostic, PipeValidationDetail } from './validation-diagnostic-types.js';
-import type { PipeMetadataChain } from './validation-shared-types.js';
+import type {
+  PipeMetadataChain,
+  PipeMetadataId,
+  PipeMetadataIds,
+  PipeMetadataWithId,
+  PipeRelationshipIds,
+} from './validation-shared-types.js';
 
 /**
  * A middleware-order diagnostic carrying the validation details for the current
@@ -25,45 +31,6 @@ export type PipeMiddlewareCycleDiagnostic<
   '__pipeMiddlewareCycleError',
   PipeValidationDetail<Current, Next>
 >;
-
-/** Extracts the identifier type from middleware metadata. */
-type PipeMetadataId<Metadata extends PipeMiddlewareMetadata> = Metadata['id'];
-
-/** Collects the union of middleware identifier types in a chain. */
-type PipeMetadataIds<Chain extends PipeMetadataChain> = PipeMetadataId<Chain[number]>;
-
-/**
- * Extracts literal identifier types from the selected relationship array.
- * Returns `never` when its element type includes unrestricted `string`, so
- * unknown identifiers do not create speculative ordering edges.
- */
-type PipeRelationshipIds<
-  Metadata extends PipeMiddlewareMetadata,
-  Key extends PipeRelationshipKey,
-> = Extract<Metadata[Key], readonly string[]> extends infer Relationships extends readonly string[]
-  ? string extends Relationships[number]
-    ? never
-    : Relationships[number]
-  : never;
-
-/**
- * Filters a metadata union to members whose identifier type is assignable to
- * the requested identifier type.
- */
-type PipeMetadataWithIdFromUnion<
-  Metadata extends PipeMiddlewareMetadata,
-  Id extends string,
-> = Metadata extends PipeMiddlewareMetadata
-  ? Metadata['id'] extends Id
-    ? Metadata
-    : never
-  : never;
-
-/** Selects chain metadata whose identifier type matches the requested type. */
-type PipeMetadataWithId<
-  Chain extends PipeMetadataChain,
-  Id extends string,
-> = PipeMetadataWithIdFromUnion<Chain[number], Id>;
 
 /**
  * Collects identifiers of metadata members whose `after` relationships include

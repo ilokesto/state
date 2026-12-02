@@ -114,11 +114,7 @@ export function createPipeBuilder<
 
 function createRootUse(): Pipe['use'];
 function createRootUse(): unknown {
-  return (middleware: object) => {
-    const captured = capturePipeableMiddleware(middleware);
-    validatePipeMiddlewareAppend([], captured);
-    return createPipeBuilder([captured]);
-  };
+  return createBuilderUse([]);
 }
 
 /**

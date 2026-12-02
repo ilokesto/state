@@ -1,11 +1,16 @@
 import type {
   PipeDuplicatePolicy,
-  PipeMetadataCapabilities,
   PipeMiddlewareMetadata,
-  PipeRelationshipKey,
 } from './metadata-types.js';
 import type { PipeDiagnostic, PipeValidationDetail } from './validation-diagnostic-types.js';
-import type { PipeMetadataChain } from './validation-shared-types.js';
+import type {
+  PipeCapabilityIds,
+  PipeMetadataChain,
+  PipeMetadataId,
+  PipeMetadataIds,
+  PipeMetadataWithId,
+  PipeRelationshipIds,
+} from './validation-shared-types.js';
 
 export type PipeDuplicateMiddlewareDiagnostic<
   Current extends PipeMetadataChain,
@@ -26,24 +31,6 @@ export type PipeMiddlewareConflictDiagnostic<
   /** Identifier of the middleware declaring the conflict. */
   readonly middleware: Middleware;
 };
-
-type PipeMetadataId<Metadata extends PipeMiddlewareMetadata> = Metadata['id'];
-
-type PipeMetadataIds<Chain extends PipeMetadataChain> = PipeMetadataId<Chain[number]>;
-
-type PipeRelationshipIds<
-  Metadata extends PipeMiddlewareMetadata,
-  Key extends PipeRelationshipKey,
-> = Extract<Metadata[Key], readonly string[]> extends infer Relationships extends readonly string[]
-  ? string extends Relationships[number]
-    ? never
-    : Relationships[number]
-  : never;
-
-type PipeCapabilityIds<
-  Metadata extends PipeMiddlewareMetadata,
-  Key extends 'adds' | 'requires',
-> = PipeMetadataCapabilities<Metadata, Key>[number]['id'];
 
 type PipeDuplicateValue<Metadata extends PipeMiddlewareMetadata> = Metadata extends {
   readonly duplicate: infer Duplicate extends PipeDuplicatePolicy;
@@ -91,20 +78,6 @@ type PipeConflictForMetadataUnion<
 
 export type PipeConflictForChain<Chain extends PipeMetadataChain> =
   PipeConflictForMetadataUnion<Chain[number], PipeMetadataIds<Chain>>;
-
-type PipeMetadataWithIdFromUnion<
-  Metadata extends PipeMiddlewareMetadata,
-  Id extends string,
-> = Metadata extends PipeMiddlewareMetadata
-  ? Metadata['id'] extends Id
-    ? Metadata
-    : never
-  : never;
-
-type PipeMetadataWithId<
-  Chain extends PipeMetadataChain,
-  Id extends string,
-> = PipeMetadataWithIdFromUnion<Chain[number], Id>;
 
 type PipeHasId<Chain extends PipeMetadataChain, Id extends string> = [
   Extract<PipeMetadataIds<Chain>, Id>,

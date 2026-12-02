@@ -99,6 +99,15 @@ test('Given one Store and one reducer identity, when getStore registers it twice
   middlewareSpy.mockRestore();
 });
 
+test('getStore: direct undefined state replacement -> bypasses the reducer', () => {
+  const store = new Store<number | undefined>(1);
+  getStore(store, (_state, action: IncrementAction) => action.amount);
+
+  store.setState(undefined);
+
+  expect(store.getState()).toBeUndefined();
+});
+
 test('Given a Store with a reducer, when a different reducer identity is registered, then it throws before changing reducer behavior or state', () => {
   // Given
   const initialState: TypedState = { type: 'ready', count: 1 };
