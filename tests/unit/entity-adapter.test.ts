@@ -114,6 +114,20 @@ test('entity IDs: number and string keys -> remain distinct without prototype co
   expect(adapter.selectById(state, '__proto__')).toEqual({ id: '__proto__' });
 });
 
+test('entity upsertOne without a comparer: existing ID -> retains insertion order and the previous snapshot', () => {
+  const adapter = createEntityAdapter({ selectId: (item: Book) => item.id });
+  const original = { id: 'b', title: 'Beta' };
+  const state = adapter.getInitialState([original, { id: 'a', title: 'Alpha' }]);
+  const replacement = { id: 'b', title: 'Updated' };
+
+  const next = adapter.upsertOne(state, replacement);
+
+  expect(next.ids).toEqual(['b', 'a']);
+  expect([...next.entities.keys()]).toEqual(['b', 'a']);
+  expect(adapter.selectById(next, 'b')).toBe(replacement);
+  expect(adapter.selectById(state, 'b')).toBe(original);
+});
+
 test('entity updateMany: later updater rejects -> leaves the input collection untouched', () => {
   const initial = books.getInitialState([
     { id: 'a', title: 'Alpha' },

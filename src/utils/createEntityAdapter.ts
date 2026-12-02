@@ -71,22 +71,36 @@ export function createEntityAdapter<Entity extends object, Id extends string | n
     return id;
   };
 
-  const finish = (state: State, entities: ReadonlyMap<Id, Entity>): State => {
-    const entries = Array.from(entities.entries());
+  const finish = (state: State, entities: Map<Id, Entity>): State => {
     const compare = options.sortComparer;
     if (compare) {
+      const entries = Array.from(entities.entries());
       entries.sort((left, right) => compare(left[1], right[1]));
+      const unchanged = entries.length === state.ids.length &&
+        entries.every(([id, entity], index) =>
+          id === state.ids[index] &&
+          state.entities.has(id) &&
+          Object.is(entity, state.entities.get(id)),
+        );
+      if (unchanged) return state;
+      return { ids: entries.map(([id]) => id), entities: new Map(entries) };
     }
-    const unchanged = entries.length === state.ids.length &&
-      entries.every(([id, entity], index) =>
-        id === state.ids[index] &&
-        state.entities.has(id) &&
-        Object.is(entity, state.entities.get(id)),
-      );
-    if (unchanged) {
-      return state;
+
+    if (entities.size === state.ids.length) {
+      let index = 0;
+      for (const [id, entity] of entities) {
+        if (id !== state.ids[index] || !state.entities.has(id) ||
+          !Object.is(entity, state.entities.get(id))) {
+          break;
+        }
+        index += 1;
+      }
+      if (index === entities.size) return state;
     }
-    return { ids: entries.map(([id]) => id), entities: new Map(entries) };
+    return {
+      ids: Array.from(entities.keys()),
+      entities,
+    };
   };
 
   const writeMany = (state: State, values: readonly Entity[], replace: boolean): State => {
