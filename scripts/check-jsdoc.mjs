@@ -180,9 +180,8 @@ export function checkJsdoc(program, { sourceRoot }) {
       }
       // Explicit external prop documentation is welcome, but still must name
       // a real member; external members are not mandatory or recursively owned.
-      const parts = paramName.split('.');
-      let type = expected.get(parts.shift())?.type;
-      let optional = expected.get(paramName.split('.')[0])?.optional ?? false;
+      const [rootName, ...parts] = paramName.split('.');
+      let { type, optional = false } = expected.get(rootName) ?? {};
       for (const part of parts) {
         const property = type && checker.getPropertyOfType(checker.getNonNullableType(type), part);
         if (!property) {
@@ -210,12 +209,12 @@ export function checkJsdoc(program, { sourceRoot }) {
       if (!tag.typeExpression?.type || !tag.typeExpression.type.getText().trim()) {
         report(tag, 'RETURN_TYPE', `${name}: @returns needs {Type}.`);
       }
-      const text = commentText(tag.comment);
-      if (!hasEnglish(descriptionText(text.split('\n')[0]))) {
+      const [summary, ...lines] = commentText(tag.comment).split('\n');
+      if (!hasEnglish(descriptionText(summary))) {
         report(tag, 'RETURN_DESCRIPTION', `${name}: @returns needs an English description.`);
       }
       const members = new Map();
-      for (const line of text.split('\n').slice(1)) {
+      for (const line of lines) {
         const match = /^\s*([-:])\s+`?([\w.$]+)`?\s+`([^`]+)`\s+-\s+(.+)$/.exec(line);
         if (match) {
           members.set(match[2], { marker: match[1], description: match[4] });
