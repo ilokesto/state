@@ -1,6 +1,7 @@
 import { Store } from '@ilokesto/store';
 import type { StoreCommit } from '@ilokesto/store';
 import { runWithStoreActionMetadata } from '../../lib/actionMetadata.js';
+import { createCommitContextTracker } from '../../lib/createCommitContextTracker.js';
 import { devtoolsRestoreSource, registerRestoreBaseline, restoreSource } from '../../lib/restoreSource.js';
 import { registerStoreCleanup } from '../../lib/storeCleanup.js';
 import { cancelStoreTimers, runWithTimerReplay } from '../../lib/timerReplay.js';
@@ -143,7 +144,6 @@ export function createHistoryRuntime<State, Selection, Patch>(
   const redoStack: HistoryEntry<Selection>[] = [];
   const metadata = new Store(initialHistoryStatus);
   const subscriptions = new Set<() => void>();
-  const pendingContexts = new Map<number, DispatchContext<State, Selection>>();
   const replayQueue: {
     source: HistoryEntry<Selection>[];
     target: HistoryEntry<Selection>[];
@@ -151,14 +151,19 @@ export function createHistoryRuntime<State, Selection, Patch>(
     sequence: number;
   }[] = [];
   let drainingReplays = false;
-  let activeContext: DispatchContext<State, Selection> | undefined;
   let pendingReplay: Replay<State, Selection> | undefined;
-  let observedSequence = store.getCommitSequence();
-  let baseline = observedSequence;
   let group: object | undefined;
   let groupDepth = 0;
   let paused = false;
   let disposed = false;
+  const contexts = createCommitContextTracker<DispatchContext<State, Selection>>(
+    store,
+    () => !disposed,
+    context => {
+      if (context.replay) context.replay.scheduled = true;
+    },
+  );
+  let baseline = contexts.observedSequence;
 
   const publish = (): void => {
     metadata.set(Object.freeze({
@@ -191,7 +196,7 @@ export function createHistoryRuntime<State, Selection, Patch>(
     undoStack.length = 0;
     redoStack.length = 0;
     baseline = store.getCommitSequence();
-    pendingContexts.clear();
+    contexts.clear();
     pendingReplay = undefined;
     replayQueue.length = 0;
   };
@@ -209,32 +214,21 @@ export function createHistoryRuntime<State, Selection, Patch>(
       runWithTimerReplay(store, false, () => next(action));
       return;
     }
-    const parent = activeContext;
     const context: DispatchContext<State, Selection> = {
       replay: pendingReplay?.action === action ? pendingReplay : undefined,
       group,
       paused,
     };
-    const before = store.getCommitSequence();
-    activeContext = context;
+    const endContext = contexts.begin(context);
     try {
       runWithTimerReplay(store, context.replay !== undefined, () => next(action));
     } finally {
-      for (let sequence = Math.max(before, observedSequence) + 1;
-        !disposed && sequence <= store.getCommitSequence(); sequence += 1) {
-        if (!pendingContexts.has(sequence)) {
-          pendingContexts.set(sequence, context);
-          if (context.replay) context.replay.scheduled = true;
-        }
-      }
-      activeContext = parent;
+      endContext();
     }
   });
 
   const recordCommit = (commit: StoreCommit<State>): void => {
-    observedSequence = commit.sequence;
-    const context = pendingContexts.get(commit.sequence) ?? activeContext;
-    pendingContexts.delete(commit.sequence);
+    const context = contexts.observe(commit.sequence);
     if (disposed || commit.sequence <= baseline) return;
     if (commit.source === restoreSource || commit.source === devtoolsRestoreSource) {
       undoStack.length = 0;
@@ -308,7 +302,7 @@ export function createHistoryRuntime<State, Selection, Patch>(
   ): void => {
     if (disposed) return;
     if (groupDepth > 0) throw new TypeError('History replay is not allowed inside a group');
-    if (pendingReplay || observedSequence < store.getCommitSequence()) {
+    if (pendingReplay || contexts.observedSequence < store.getCommitSequence()) {
       replayQueue.push({ source, target, direction, sequence: store.getCommitSequence() });
       return;
     }
@@ -356,7 +350,7 @@ export function createHistoryRuntime<State, Selection, Patch>(
     try {
       while (!pendingReplay && replayQueue.length > 0) {
         const request = replayQueue[0];
-        if (request.sequence > observedSequence) break;
+        if (request.sequence > contexts.observedSequence) break;
         replayQueue.shift();
         replay(request.source, request.target, request.direction);
       }

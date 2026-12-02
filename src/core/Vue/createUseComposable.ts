@@ -4,7 +4,7 @@ import { computed, getCurrentScope, onScopeDispose, shallowRef } from 'vue';
 import type { ReducerAction } from '../../types/ReduceFn.js';
 import { createDispatch } from '../shared/createDispatch.js';
 import { identity } from '../shared/identity.js';
-import { readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
+import { createSnapshotReader, readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
 import { shallow } from '../shared/shallow.js';
 import type { Selector, UseReadonlyState } from './types.js';
 
@@ -82,10 +82,7 @@ export function createUseComposable<T, Action extends ReducerAction>(store: Stor
     },
     {
       writeOnly: () => (isReduce ? dispatch : write),
-      readOnly: <S = T>(selector?: Selector<T, S>): S => {
-        const select = (selector ?? identity<ReadonlySnapshot<T>>) as Selector<T, S>;
-        return select(readonlySnapshot(store.getState()));
-      },
+      readOnly: createSnapshotReader(store),
     },
   );
 }
@@ -121,10 +118,7 @@ export function createReadonlyComposable<T>(store: ReadableStore<T>): UseReadonl
       return { state: createSelection(store, select, equality) };
     },
     {
-      readOnly: <S = ReadonlySnapshot<T>>(selector?: Selector<T, S>): S => {
-        const select = (selector ?? identity<ReadonlySnapshot<T>>) as Selector<T, S>;
-        return select(readonlySnapshot(store.getState()));
-      },
+      readOnly: createSnapshotReader(store),
     },
   );
 }
