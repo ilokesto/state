@@ -44,7 +44,7 @@ test('Given pipe validate middleware, when valid state is applied, then it prese
   const pipeStore = pipe.use(validate(counterSchema)).create({ count: 0 });
 
   // When
-  pipeStore.setState((previous) => ({ count: previous.count + 1 }));
+  pipeStore.update((previous) => ({ count: previous.count + 1 }));
 
   // Then
   expect(pipeStore.getState()).toEqual({ count: 1 });
@@ -56,8 +56,8 @@ test('Given pipe validate middleware, when an update is invalid or async, then i
   const pipeStore = pipe.use(validate(counterSchema)).create({ count: 1 });
 
   // When
-  asyncStore.setState({ count: 2 });
-  pipeStore.setState({ count: -1 });
+  asyncStore.set({ count: 2 });
+  pipeStore.set({ count: -1 });
 
   // Then
   expect(asyncStore.getState()).toEqual({ count: 1 });
@@ -72,7 +72,7 @@ test('Given pipe validate middleware with custom onError, when an update is inva
     .create({ count: 1 });
 
   // When
-  store.setState({ count: -1 });
+  store.set({ count: -1 });
 
   // Then
   expect(receivedIssues).toEqual(['count must be a non-negative number']);
@@ -86,7 +86,7 @@ test('Given pipe validate middleware with throwing onError, when an update is in
     .create({ count: 1 });
 
   // When / Then
-  expect(() => store.setState({ count: -1 })).toThrow('rejected');
+  expect(() => store.set({ count: -1 })).toThrow('rejected');
   expect(store.getState()).toEqual({ count: 1 });
 });
 
@@ -98,7 +98,7 @@ test('Given pipe validate middleware with custom onError, when an async schema i
     .create({ count: 1 });
 
   // When
-  store.setState({ count: 2 });
+  store.set({ count: 2 });
 
   // Then
   expect(receivedIssues.length).toBe(1);
@@ -129,7 +129,7 @@ for (const rejects of [false, true]) {
       let thrown: unknown;
 
       try {
-        store.setState({ count: 2 });
+        store.set({ count: 2 });
       } catch (error) {
         thrown = error;
       }
@@ -161,7 +161,7 @@ test('validate: synchronous schema throws a value -> preserves thrown-value iden
   let thrown: unknown;
 
   try {
-    store.setState({ count: 2 });
+    store.set({ count: 2 });
   } catch (error) {
     thrown = error;
   }

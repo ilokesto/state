@@ -61,6 +61,36 @@ Persistence requires `key`, a storage factory, and `decode`, with explicit async
 `rehydrate()` and `flush()`.
 Call `dispose(store)` to release middleware resources; await `flush()` first if saving.
 
+### Store v3 migration
+
+State uses the registry `@ilokesto/store` v3. The framework adapters retain
+`create`, `bind`, reducer dispatch, and their value-or-updater writer. For raw
+stores, use the v3 API:
+
+```ts
+import { Store, derived } from '@ilokesto/state';
+
+const counter = new Store({ count: 0 });
+const count = derived(counter, state => state.count);
+const stop = count.subscribe(value => value, value => console.log(value));
+counter.set({ count: 1 });
+counter.update(previous => ({ count: previous.count + 1 }));
+stop();
+count.dispose();
+```
+
+- `createStore(initial)` → `new Store(initial)`.
+- `setState` → `set(value)` or `update(updater)`; `set(fn)` stores callable state literally.
+- `subscribeSelector(selector, listener, equalityFn)` → `subscribe(selector, listener, { equalityFn })`.
+- `pushMiddleware` / `unshiftMiddleware` → `addMiddleware(middleware, { position: 'append' | 'prepend' })`.
+- `replaceState(value, source)` → `set(value, { bypassMiddleware: true, source })`.
+- `focus` and `trackedDerived` → `derived` with a write-back function or `{ tracking: 'shallow' }` respectively. Standalone `memoizeSelector` is no longer exported; `derived` accepts `cacheSize` for identity caching.
+
+State reexports the remaining composition utilities (`derived`, `withLifecycle`,
+`createStoreFamily`) and capability types. `ReadableStore` from State combines the
+registry's read and subscription contracts; `StoreApi` additionally requires writes.
+Use `DisposableStore` in intersections for disposable views.
+
 <details>
 <summary>Middleware examples</summary>
 
@@ -158,7 +188,7 @@ const counterStore = pipe
   .create<CounterState>({ count: 0 });
 
 await counterStore.persist.rehydrate();
-counterStore.setState({ count: 1 });
+counterStore.set({ count: 1 });
 await counterStore.persist.flush();
 ```
 

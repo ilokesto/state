@@ -60,6 +60,35 @@ Timer control은 `store.debounce`, `store.throttle`의 `flush`, `cancel`, `pendi
 영속화에는 `key`, 저장소 팩토리, `decode`와 명시적인 비동기 `rehydrate()`, `flush()`가 필요합니다.
 미들웨어 리소스는 `dispose(store)`로 정리하며 저장이 필요하면 먼저 `flush()`를 기다리세요.
 
+### Store v3 마이그레이션
+
+State는 레지스트리의 `@ilokesto/store` v3를 사용합니다. 프레임워크 어댑터의
+`create`, `bind`, reducer dispatch 및 값 또는 updater를 받는 writer는 유지됩니다.
+직접 사용하는 Store의 경우 v3 API를 사용하세요.
+
+```ts
+import { Store, derived } from '@ilokesto/state';
+
+const counter = new Store({ count: 0 });
+const count = derived(counter, state => state.count);
+const stop = count.subscribe(value => value, value => console.log(value));
+counter.set({ count: 1 });
+counter.update(previous => ({ count: previous.count + 1 }));
+stop();
+count.dispose();
+```
+
+- `createStore(initial)` → `new Store(initial)`.
+- `setState` → `set(value)` 또는 `update(updater)`; `set(fn)`은 함수를 값 자체로 저장합니다.
+- `subscribeSelector(selector, listener, equalityFn)` → `subscribe(selector, listener, { equalityFn })`.
+- `pushMiddleware` / `unshiftMiddleware` → `addMiddleware(middleware, { position: 'append' | 'prepend' })`.
+- `replaceState(value, source)` → `set(value, { bypassMiddleware: true, source })`.
+- `focus`와 `trackedDerived` → 각각 write-back 함수와 `{ tracking: 'shallow' }` 옵션을 받는 `derived`. 독립적인 `memoizeSelector`는 제거되었으며 `derived`의 `cacheSize`로 identity 캐시를 설정할 수 있습니다.
+
+State에서는 기존 composition 유틸리티 `derived`, `withLifecycle`, `createStoreFamily`를
+다시 내보냅니다. State의 `ReadableStore`는 레지스트리의 읽기와 구독 계약을 결합하며
+`StoreApi`는 쓰기 계약도 요구합니다. dispose 가능한 view에는 `DisposableStore`와 결합한 타입을 사용하세요.
+
 <details>
 <summary>미들웨어 예제</summary>
 
@@ -157,7 +186,7 @@ const counterStore = pipe
   .create<CounterState>({ count: 0 });
 
 await counterStore.persist.rehydrate();
-counterStore.setState({ count: 1 });
+counterStore.set({ count: 1 });
 await counterStore.persist.flush();
 ```
 

@@ -1,5 +1,5 @@
-import { createStore } from '@ilokesto/store';
-import type { ReadableStore } from '@ilokesto/store';
+import { Store } from '@ilokesto/store';
+import type { ReadableStore } from '../types/StoreApi.js';
 import { createPersistRuntime } from '../middleware/persist/createPersistRuntime.js';
 import type { PersistStorageFactory } from '../middleware/persist/storage/PersistStorage.js';
 import { createResource } from './createResource.js';
@@ -201,7 +201,7 @@ export function createOutbox<Operation, Conflict = unknown>(
   let active: Batch | undefined;
 
   const parseRecord = (value: unknown): OutboxRecord<Operation> => parseOutboxRecord(value, decode);
-  const persisted = createStore<Records>([]);
+  const persisted = new Store<Records>([]);
   const persistence = createPersistRuntime(persisted, {
     key, storage,
     decode(value: unknown): Records | null {
@@ -215,7 +215,7 @@ export function createOutbox<Operation, Conflict = unknown>(
   });
   // An ACK is not published as removed until its explicit storage flush succeeds.
   persistence.pause();
-  const state = createStore<OutboxState<Operation>>({
+  const state = new Store<OutboxState<Operation>>({
     hydration, online, disposed, entries: [], error,
   });
   const publish = (): void => {
@@ -366,9 +366,7 @@ export function createOutbox<Operation, Conflict = unknown>(
     store: {
       getState: () => state.getState(),
       getInitialState: () => state.getInitialState(),
-      subscribe: listener => state.subscribe(listener),
-      subscribeSelector: (selector, listener, equalityFn) =>
-        state.subscribeSelector(selector, listener, equalityFn),
+      subscribe: state.subscribe.bind(state),
     },
     rehydrate() {
       if (disposed) return Promise.reject(new OutboxError('DISPOSED', 'Outbox has been disposed'));

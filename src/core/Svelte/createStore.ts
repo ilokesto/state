@@ -1,8 +1,10 @@
-import type { EqualityFn, ReadableStore, StoreApi } from '@ilokesto/store';
+import type { EqualityFn } from '@ilokesto/store';
+import type { ReadableStore, StoreApi } from '../../types/StoreApi.js';
 
 import type { Readable, Subscriber, Unsubscriber, Updater } from 'svelte/store';
 
 import type { ReducerAction } from '../../types/ReduceFn.js';
+import { createStateWriter } from '../shared/createStateWriter.js';
 import { createDispatch } from '../shared/createDispatch.js';
 import { identity } from '../shared/identity.js';
 import { createSnapshotReader, readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
@@ -13,10 +15,10 @@ function createReadable<T, S>(store: ReadableStore<T>, selector: Selector<T, S>,
   return {
     subscribe(run: Subscriber<S>): Unsubscriber {
       const initialSelection = selector(readonlySnapshot(store.getState()));
-      const unsubscribe = store.subscribeSelector(
+      const unsubscribe = store.subscribe(
         (state) => selector(readonlySnapshot(state)),
         run,
-        equality,
+        { equalityFn: equality },
       );
 
       try {
@@ -65,7 +67,7 @@ function createReadable<T, S>(store: ReadableStore<T>, selector: Selector<T, S>,
  * ```
  */
 export function createStore<T, Action extends ReducerAction>(store: StoreApi<T>, isReduce: boolean, dispatch = createDispatch<T, Action>(store)) {
-  const write = store.setState.bind(store);
+  const write = createStateWriter(store);
   const subscribe = createReadable(store, identity<ReadonlySnapshot<T>>).subscribe;
   const select = <S>(selector: Selector<T, S>, equality?: EqualityFn<S>) => createReadable(store, selector, equality);
   const readOnly = createSnapshotReader(store);

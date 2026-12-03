@@ -1,4 +1,4 @@
-import { Store } from '@ilokesto/store';
+import { Store, type Listener, type Selector, type SelectorListener, type SubscribeOptions } from '@ilokesto/store';
 
 export type CounterState = Readonly<{
   count: number;
@@ -9,35 +9,25 @@ export type CounterAction =
   | Readonly<{ type: 'increment' }>
   | Readonly<{ type: 'rename'; label: string }>;
 
-type Selector<State, Selection> = (state: Readonly<State>) => Selection;
-type SelectorListener<Selection> = (
-  nextSelection: Selection,
-  previousSelection: Selection,
-) => void;
-type EqualityFn<Selection> = (
-  previousSelection: Selection,
-  nextSelection: Selection,
-) => boolean;
-
 export class TrackingStore<State> extends Store<State> {
   activeSelectorSubscriptions = 0;
   selectorNotifications = 0;
 
-  override subscribeSelector<Selection>(
-    selector: Selector<State, Selection>,
-    listener: SelectorListener<Selection>,
-    equalityFn: EqualityFn<Selection> = Object.is,
-  ): () => void {
-    this.activeSelectorSubscriptions += 1;
-    const unsubscribe = super.subscribeSelector(
+  override subscribe(listener: Listener): () => void;
+  override subscribe<Selection>(selector: Selector<State, Selection>, listener: SelectorListener<Selection>, options?: SubscribeOptions<Selection>): () => void;
+  override subscribe<Selection>(...args: [Listener] | [Selector<State, Selection>, SelectorListener<Selection>, SubscribeOptions<Selection>?]): () => void {
+    if (args.length === 1) return super.subscribe(args[0]);
+    const [selector, listener, options] = args;
+    const unsubscribe = super.subscribe(
       selector,
       (nextSelection, previousSelection) => {
         this.selectorNotifications += 1;
         listener(nextSelection, previousSelection);
       },
-      equalityFn,
+      options,
     );
 
+    this.activeSelectorSubscriptions += 1;
     return () => {
       this.activeSelectorSubscriptions -= 1;
       unsubscribe();

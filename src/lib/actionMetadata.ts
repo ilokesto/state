@@ -1,4 +1,4 @@
-import type { StoreApi } from '@ilokesto/store';
+import type { StoreApi } from '../types/StoreApi.js';
 
 import type { ReducerAction } from '../types/ReduceFn.js';
 
@@ -88,13 +88,12 @@ export function getDispatchedStoreAction<T>(store: StoreApi<T>): ReducerAction |
 }
 
 /**
- * @description Calls the store's setState method with the action as its argument
- * and the store as its receiver. Exposes the action and its type metadata during
- * the synchronous call, then restores any previous action and metadata even if
- * setState throws. Exceptions propagate to the caller; the setState return value
- * is discarded. The store must support receiving reducer actions through setState.
+ * @description Passes the action unchanged through the store's middleware.
+ * Uses set for non-callable actions and update for callable actions so that
+ * reducer middleware can recognize their original identity. Exposes the action
+ * metadata during the synchronous call and restores it even if the call throws.
  * @param {StoreApi<T>} store - Store configured to accept reducer actions.
- * @param {Action} action - Action passed unchanged to the store's setState method.
+ * @param {Action} action - Action passed unchanged through store middleware.
  * @example
  * ```ts
  * // With a store configured to handle the counter/reset action:
@@ -110,7 +109,7 @@ export function dispatchStoreAction<T, Action extends ReducerAction>(
 
   try {
     runWithStoreActionMetadata(store, { type: action.type }, () => {
-      Reflect.apply(store.setState, store, [action]);
+      Reflect.apply(typeof action === 'function' ? store.update : store.set, store, [action]);
     });
   } finally {
     if (previousAction) {

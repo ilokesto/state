@@ -1,4 +1,4 @@
-import type { ReadableStore } from '@ilokesto/store';
+import type { ReadableStore } from '@ilokesto/state';
 import * as angular from '@ilokesto/state/angular';
 import * as react from '@ilokesto/state/react';
 import * as solid from '@ilokesto/state/solid';

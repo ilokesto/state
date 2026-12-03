@@ -1,4 +1,5 @@
-import { createStore, type ReadableStore, type Store, type StoreApi } from '@ilokesto/store';
+import { Store } from '@ilokesto/store';
+import type { ReadableStore, StoreApi } from '../types/StoreApi.js';
 
 export type StateFactoryOptions<State, Instance extends StoreApi<State>> = {
   /** Validate domain fields; throw on invalid input and preserve canonical decoded data. */
@@ -86,7 +87,7 @@ function parseJson(serialized: string): unknown {
 
 /**
  * @description Define stateless construction and transfer once; create a fresh
- * store per request. Without a custom constructor, use createStore.
+ * store per request. Without a custom constructor, use new Store.
  *
  * Only plain JSON data is transferred. The decoder runs on server input and client
  * payloads; framework hydration and persistence rehydration remain separate.
@@ -133,7 +134,7 @@ export function createStateFactory<State, Instance extends StoreApi<State>>(
 ): StateFactory<State, Instance>;
 /**
  * @description Define stateless construction and transfer once; create a fresh
- * store per request. Without a custom constructor, use createStore.
+ * store per request. Without a custom constructor, use new Store.
  *
  * Only plain JSON data is transferred. The decoder runs on server input and client
  * payloads; framework hydration and persistence rehydration remain separate.
@@ -190,7 +191,7 @@ export function createStateFactory<State, Instance extends StoreApi<State>>(
     }
     // Clone validated JSON so a decoder's cached object cannot leak between requests.
     const initialState = JSON.parse(serialized) as State;
-    const store = options.create ? options.create(initialState) : createStore(initialState);
+    const store = options.create ? options.create(initialState) : new Store(initialState);
     if (instances.has(store)) {
       throw new Error('State factory must return a fresh store');
     }

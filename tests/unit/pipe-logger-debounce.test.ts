@@ -120,7 +120,7 @@ test('Given logger and debounce, when curried forms are used via pipe, then it p
       .use(logger({ timestamp: false }))
       .use(debounce(25))
       .create({ count: 0 });
-    loggerThenDebounce.setState({ count: 1 });
+    loggerThenDebounce.set({ count: 1 });
     expect(logs.map((args) => args[0])).toEqual(['Previous state:', 'Next state:']);
     expect(logs.map((args) => args[1])).toEqual([{ count: 0 }, { count: 0 }]);
     callBunFakeTimer('advanceTimersByTime', [25]);
@@ -131,7 +131,7 @@ test('Given logger and debounce, when curried forms are used via pipe, then it p
       .use(debounce(25))
       .use(logger({ timestamp: false }))
       .create({ count: 0 });
-    debounceThenLogger.setState({ count: 1 });
+    debounceThenLogger.set({ count: 1 });
     expect(logs).toEqual([]);
     callBunFakeTimer('advanceTimersByTime', [25]);
     expect(logs.map((args) => args[0])).toEqual(['Previous state:', 'Next state:']);
@@ -182,11 +182,11 @@ test('Given a debounced Store, when a function updater throws during flush, then
   try {
     // When
     const caughtExpectedError = captureExpectedTimerError(expectedError, () => {
-      store.setState(() => {
+      store.update(() => {
         throw expectedError;
       });
       callBunFakeTimer('advanceTimersByTime', [25]);
-      store.setState({ count: 1 });
+      store.set({ count: 1 });
       callBunFakeTimer('advanceTimersByTime', [25]);
     });
 
@@ -208,9 +208,9 @@ test('Given a debounced Store, when a flushing updater disposes, reuses, and thr
   try {
     // When
     const caughtExpectedError = captureExpectedTimerError(expectedError, () => {
-      store.setState(() => {
+      store.update(() => {
         dispose(store);
-        store.setState({ count: 1 });
+        store.set({ count: 1 });
         throw expectedError;
       });
       callBunFakeTimer('advanceTimersByTime', [25]);
@@ -233,12 +233,12 @@ test('Given a debounced Store via pipe, when timers expire and disposal interrup
 
   try {
     // When
-    store.setState({ count: 1 });
+    store.set({ count: 1 });
     callBunFakeTimer('advanceTimersByTime', [25]);
     dispose(store);
-    store.setState({ count: 2 });
+    store.set({ count: 2 });
     callBunFakeTimer('advanceTimersByTime', [25]);
-    store.setState({ count: 3 });
+    store.set({ count: 3 });
     dispose(store);
     callBunFakeTimer('advanceTimersByTime', [25]);
 
@@ -246,7 +246,7 @@ test('Given a debounced Store via pipe, when timers expire and disposal interrup
     expect(store.getState()).toEqual({ count: 2 });
 
     // When
-    store.setState({ count: 4 });
+    store.set({ count: 4 });
     callBunFakeTimer('advanceTimersByTime', [25]);
 
     // Then

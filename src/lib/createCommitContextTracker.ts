@@ -17,7 +17,7 @@ import type { Store } from '@ilokesto/store';
  * const tracker = createCommitContextTracker<number>(store, () => true);
  * const stop = tracker.begin(1);
  * try {
- *   store.setState(1);
+ *   store.set(1);
  * } finally {
  *   stop();
  * }

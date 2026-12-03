@@ -1,4 +1,5 @@
-import { createStore, type ReadableStore, type Unsubscribe } from '@ilokesto/store';
+import { Store, type Unsubscribe } from '@ilokesto/store';
+import type { ReadableStore } from '../types/StoreApi.js';
 
 /** A readonly mirror with an explicit, independent subscription lifetime. */
 export type SnapshotBridge<T> = {
@@ -50,7 +51,7 @@ export function createSnapshotBridge<T>(
   read: () => T,
   subscribe: (refresh: () => void) => Unsubscribe,
 ): SnapshotBridge<T> {
-  const mirror = createStore(read());
+  const mirror = new Store(read());
   let disposed = false;
   const refresh = () => {
     if (!disposed) {
@@ -77,9 +78,7 @@ export function createSnapshotBridge<T>(
     store: {
       getState: () => mirror.getState(),
       getInitialState: () => mirror.getInitialState(),
-      subscribe: (listener) => mirror.subscribe(listener),
-      subscribeSelector: (selector, listener, equality) =>
-        mirror.subscribeSelector(selector, listener, equality),
+      subscribe: mirror.subscribe.bind(mirror),
     },
     refresh,
     dispose,

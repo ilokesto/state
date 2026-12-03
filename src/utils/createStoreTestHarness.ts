@@ -1,4 +1,4 @@
-import type { StoreApi } from '@ilokesto/store';
+import type { StoreApi } from '../types/StoreApi.js';
 import { dispose } from '../lib/storeCleanup.js';
 
 /** Bounded, notification-driven waiting; no polling or timer advancement. */

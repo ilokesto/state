@@ -1,7 +1,9 @@
-import type { EqualityFn, ReadableStore, StoreApi } from '@ilokesto/store';
+import type { EqualityFn } from '@ilokesto/store';
+import type { ReadableStore, StoreApi } from '../../types/StoreApi.js';
 import { DestroyRef, inject, signal } from '@angular/core';
 
 import type { ReducerAction } from '../../types/ReduceFn.js';
+import { createStateWriter } from '../shared/createStateWriter.js';
 import { createDispatch } from '../shared/createDispatch.js';
 import { identity } from '../shared/identity.js';
 import { createSnapshotReader, readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
@@ -25,12 +27,12 @@ function resolveDestroyRef(options?: AngularOptions): DestroyRef {
 function createSelection<T, S>(store: ReadableStore<T>, selector: Selector<T, S>, options?: AngularOptions, equality: EqualityFn<S> = shallow) {
   const destroyRef = resolveDestroyRef(options);
   const selection = signal(selector(readonlySnapshot(store.getState())));
-  const unsubscribe = store.subscribeSelector(
+  const unsubscribe = store.subscribe(
     (state) => selector(readonlySnapshot(state)),
     (nextSelection) => {
       selection.set(nextSelection);
     },
-    equality,
+    { equalityFn: equality },
   );
 
   destroyRef.onDestroy(unsubscribe);
@@ -62,14 +64,14 @@ function createSelection<T, S>(store: ReadableStore<T>, selector: Selector<T, S>
  * function connectCounter(store: StoreApi<{ count: number }>, destroyRef: DestroyRef) {
  *   const useCounter = createUseSignal(store, false);
  *   const counter = useCounter(state => state.count, { destroyRef });
- *   const update = useCounter.writeOnly() as StoreApi<{ count: number }>['setState'];
+ *   const update = useCounter.writeOnly() as (action: import('@ilokesto/store').SetStateAction<{ count: number }>) => void;
  *   update({ count: useCounter.readOnly(state => state.count) + 1 });
  *   return counter.state;
  * }
  * ```
  */
 export function createUseSignal<T, Action extends ReducerAction>(store: StoreApi<T>, isReduce: boolean, dispatch = createDispatch<T, Action>(store)) {
-  const write = store.setState.bind(store);
+  const write = createStateWriter(store);
   const subscribe = store.subscribe.bind(store);
 
   return Object.assign(

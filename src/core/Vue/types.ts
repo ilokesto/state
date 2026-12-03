@@ -1,4 +1,4 @@
-import type { EqualityFn, StoreApi } from '@ilokesto/store';
+import type { EqualityFn } from '@ilokesto/store';
 import type { ComputedRef } from 'vue';
 
 import type { ReducerAction } from '../../types/ReduceFn.js';
@@ -6,8 +6,8 @@ import type { ReadonlySnapshot } from '../shared/readonlySnapshot.js';
 
 /** Selects a value from a readonly store snapshot. */
 export type Selector<T, S> = (state: ReadonlySnapshot<T>) => S;
-/** The update argument accepted by the underlying store's setState method. */
-export type SetStateAction<T> = Parameters<StoreApi<T>['setState']>[0];
+/** The update argument accepted by the adapter writer. */
+export type SetStateAction<T> = import('@ilokesto/store').SetStateAction<T>;
 /** Updates the store using its supported state-update argument. */
 export type StateWriter<T> = (nextState: SetStateAction<T>) => void;
 /** Dispatches an action to the store's reducer. */

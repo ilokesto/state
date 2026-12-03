@@ -124,8 +124,8 @@ export const initialHistoryStatus: HistoryStatus = Object.freeze({
  * });
  *
  * history.group(() => {
- *   store.setState((state) => ({ ...state, count: 1 }));
- *   store.setState((state) => ({ ...state, count: 2 }));
+ *   store.update((state) => ({ ...state, count: 1 }));
+ *   store.update((state) => ({ ...state, count: 2 }));
  * });
  * history.undo(); // Restores count to 0 in one operation.
  * history.redo(); // Restores count to 2.
@@ -209,7 +209,7 @@ export function createHistoryRuntime<State, Selection, Patch>(
   // The registry Store queues reentrant notifications. Contexts are captured
   // while dispatch is still on the stack, then matched to those commit sequences.
   // A single global "replaying" flag would incorrectly suppress user writes.
-  store.unshiftMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     if (disposed) {
       runWithTimerReplay(store, false, () => next(action));
       return;
@@ -225,7 +225,7 @@ export function createHistoryRuntime<State, Selection, Patch>(
     } finally {
       endContext();
     }
-  });
+  }, { position: 'prepend' });
 
   const recordCommit = (commit: StoreCommit<State>): void => {
     const context = contexts.observe(commit.sequence);
@@ -335,7 +335,7 @@ export function createHistoryRuntime<State, Selection, Patch>(
     pendingReplay = request;
     try {
       runWithStoreActionMetadata(store, { type: `history/${direction}` }, () => {
-        store.setState(request.action);
+        store.update(request.action);
       });
     } finally {
       if (pendingReplay === request && (!request.scheduled || request.firstSequence === undefined)) {

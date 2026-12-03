@@ -5,7 +5,7 @@ import { definePipeableMiddleware } from '../utils/pipe/metadata.js';
 import type { PipeableMiddleware } from '../utils/pipe/metadata.js';
 import type { PipeMiddleware, PipeMiddlewareMetadata } from '../utils/pipe/types.js';
 
-type StoreSetStateAction<T> = Parameters<Store<T>['setState']>[0];
+type StoreSetStateAction<T> = import('@ilokesto/store').SetStateAction<T>;
 
 type StandardSchemaIssue = {
   /** Human-readable explanation of the validation failure. */
@@ -56,7 +56,7 @@ type ValidateOptions = {
    * Called when validation fails or an async schema is detected.
    *
    * Defaults to `console.error`. Throw inside the callback to propagate the
-   * error and abort the surrounding `setState` call; otherwise the update is
+   * error and abort the surrounding `set` or `update` call; otherwise the update is
    * silently dropped and the store keeps its previous state.
    *
    * @param {ReadonlyArray<StandardSchemaIssue>} issues - The validation issues returned by the schema, or a
@@ -110,14 +110,14 @@ const applyValidate = <T>(
   };
   registerStateValidation(store, validateCandidate);
 
-  store.pushMiddleware((nextState: StoreSetStateAction<T>, next) => {
+  store.addMiddleware((nextState: StoreSetStateAction<T>, next) => {
     const resolvedState =
       typeof nextState === 'function'
         ? (nextState as (prev: Readonly<T>) => T)(store.getState() as T)
         : nextState;
     const result = validateCandidate(resolvedState);
     if ('value' in result) next(() => result.value);
-  });
+  }, { position: 'append' });
 
   return store;
 };
@@ -134,7 +134,7 @@ const applyValidate = <T>(
  * Promise results produce a synthetic validation issue; their eventual rejection
  * is observed without applying state or calling `onError` again. The default handler
  * logs issues with `console.error`; throwing from a handler propagates the
- * exception and aborts the surrounding `setState` call.
+ * exception and aborts the surrounding `set` or `update` call.
  *
  * @param {Schema} schema - Standard Schema v1 validator, such as a Zod or
  * Valibot schema. Its successful output determines the middleware's state type.
@@ -170,9 +170,9 @@ const applyValidate = <T>(
  *   }))
  *   .create({ count: 0 });
  *
- * store.setState({ count: 1 });
+ * store.set({ count: 1 });
  * try {
- *   store.setState({ count: -1 });
+ *   store.set({ count: -1 });
  * } catch (error) {
  *   console.error(error);
  * }

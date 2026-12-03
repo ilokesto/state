@@ -56,10 +56,10 @@ test('Given a reducer store, when an action is dispatched, then it transforms st
   const observedMetadata: Array<StoreActionMetadata | undefined> = [];
   const action: CounterAction = { type: 'increment', amount: 2 };
 
-  store.pushMiddleware((nextState, next) => {
+  store.addMiddleware((nextState, next) => {
     observedMetadata.push(getStoreActionMetadata(store));
     next(nextState);
-  });
+  }, { position: 'append' });
 
   // When
   reducerStore.dispatch(action);
@@ -80,7 +80,7 @@ test('Given reducer middleware, when it dispatches a nested action, then inner m
   let hasDispatchedInnerAction = false;
   let metadataAfterNestedDispatch: StoreActionMetadata | undefined;
 
-  store.pushMiddleware((nextState, next) => {
+  store.addMiddleware((nextState, next) => {
     metadataSequence.push(getStoreActionMetadata(store)?.type ?? 'missing');
 
     if (!hasDispatchedInnerAction) {
@@ -93,7 +93,7 @@ test('Given reducer middleware, when it dispatches a nested action, then inner m
     }
 
     next(nextState);
-  });
+  }, { position: 'append' });
 
   // When
   reducerStore.dispatch(outerAction);
@@ -127,14 +127,14 @@ test('Given a reducer store, when direct or functional state updates run, then t
   const observedMetadata: Array<StoreActionMetadata | undefined> = [];
   const replacement: CounterState = { kind: 'idle', count: 0 };
 
-  store.pushMiddleware((nextState, next) => {
+  store.addMiddleware((nextState, next) => {
     observedMetadata.push(getStoreActionMetadata(store));
     next(nextState);
-  });
+  }, { position: 'append' });
 
   // When
-  store.setState(replacement);
-  store.setState((state) =>
+  store.set(replacement);
+  store.update((state) =>
     state.kind === 'idle' ? { kind: 'active', count: 5 } : { kind: 'active', count: state.count + 5 },
   );
 
@@ -161,7 +161,7 @@ test('Given logger middleware, when a reducer action is followed by a plain upda
   try {
     // When
     reducerStore.dispatch(action);
-    loggedStore.setState(replacement);
+    loggedStore.set(replacement);
 
     // Then
     expect(labels).toHaveLength(2);

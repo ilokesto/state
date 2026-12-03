@@ -135,11 +135,11 @@ test('Given persist and devtools via pipe, when they hydrate, write, and receive
     const persisted = pipe.use(persist({ decode: decodeCounter, key: 'counter', storage: jsonStorage(() => localStorage) })).create({ count: 0 });
     await persisted.persist.rehydrate();
     await persisted.persist.flush();
-    persisted.setState({ count: 6 });
+    persisted.set({ count: 6 });
     await persisted.persist.flush();
     const instrumented = pipe.use(devtools('counter')).create({ count: 1 });
     const connection = connections[0];
-    instrumented.setState({ count: 2 });
+    instrumented.set({ count: 2 });
     connection.listener?.({ payload: { type: 'RESET' }, type: 'DISPATCH' });
     connection.listener?.({ payload: { type: 'COMMIT' }, type: 'DISPATCH' });
     connection.listener?.({
@@ -287,7 +287,7 @@ test('Given devtools production and browser guards, when pipe middleware initial
     await withBrowserFakes<CounterState, Promise<void>>(async (_, connections) => {
       process.env.NODE_ENV = 'production';
       const store = pipe.use(devtools('production')).create<CounterState>({ count: 0 });
-      store.setState({ count: 1 });
+      store.set({ count: 1 });
       expect(connections).toEqual([]);
     });
     Reflect.deleteProperty(globalThis, 'window');

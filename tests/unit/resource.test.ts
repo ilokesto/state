@@ -10,7 +10,7 @@ test('createResource: deferred success -> exposes read-only idle, pending and su
     return deferred.promise;
   });
   const statuses: string[] = [];
-  const stop = resource.store.subscribeSelector(state => state.status, status => statuses.push(status));
+  const stop = resource.store.subscribe(state => state.status, status => statuses.push(status));
   expect(resource.store.getState()).toEqual({ status: 'idle' });
   expect('set' in resource.store).toBe(false);
 

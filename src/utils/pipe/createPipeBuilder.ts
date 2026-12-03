@@ -1,4 +1,4 @@
-import { Store, createStore } from '@ilokesto/store';
+import { Store } from '@ilokesto/store';
 
 import { PipeConfigurationError } from './errors.js';
 import {
@@ -67,7 +67,7 @@ function createBuilderCreate(chain: readonly object[]): unknown {
     }
 
     validatePipeMiddlewareChain(chain);
-    let store = createStore(initialState);
+    let store = new Store(initialState);
     for (const middleware of chain) {
       store = applyMiddleware(middleware, store);
     }

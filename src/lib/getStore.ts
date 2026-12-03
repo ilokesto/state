@@ -1,8 +1,8 @@
-import { Store, createStore } from '@ilokesto/store';
+import { Store } from '@ilokesto/store';
 import { getDispatchedStoreAction } from './actionMetadata.js';
 import type { ReduceFn, ReducerAction } from '../types/ReduceFn.js';
 
-type StoreSetStateAction<T> = Parameters<Store<T>['setState']>[0];
+type StoreSetStateAction<T> = import('@ilokesto/store').SetStateAction<T>;
 
 const reducerByStore = new WeakMap<object, (...args: never[]) => unknown>();
 
@@ -64,7 +64,7 @@ export const getStore = <T, Action extends ReducerAction>(
   initState: T | Store<T>,
   reduceFn?: ReduceFn<T, Action>,
 ): Store<T> => {
-  const store = isStore(initState) ? initState : createStore(initState);
+  const store = isStore(initState) ? initState : new Store(initState);
 
   if (reduceFn) {
     const registeredReducer = reducerByStore.get(store);
@@ -77,16 +77,16 @@ export const getStore = <T, Action extends ReducerAction>(
       return store;
     }
 
-    store.unshiftMiddleware((nextState: StoreSetStateAction<T>, next) => {
+    store.addMiddleware((nextState: StoreSetStateAction<T>, next) => {
       if (!isStoreAction<T, Action>(store, nextState)) {
         next(nextState);
         return;
       }
 
       const currentState = store.getState();
-      const reducedState = reduceFn(currentState, nextState);
+      const reducedState = reduceFn(currentState as T, nextState);
       next(typeof reducedState === 'function' ? () => reducedState : reducedState);
-    });
+    }, { position: 'prepend' });
     reducerByStore.set(store, reduceFn);
   }
 

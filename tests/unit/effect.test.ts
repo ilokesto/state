@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createEffect, createReducer, createResource, createStore, listenActions } from '@ilokesto/state';
+import { createEffect, createReducer, createResource, Store, listenActions } from '@ilokesto/state';
 import type { ActionSource, EffectCleanup } from '@ilokesto/state';
 
 function actionSource<Action>() {
@@ -19,7 +19,7 @@ function actionSource<Action>() {
 }
 
 test('createEffect: selected changes -> aborts and cleans previous run before next callback', () => {
-  const store = createStore({ count: 0, label: 'before' });
+  const store = new Store({ count: 0, label: 'before' });
   const events: string[] = [];
   const errors: unknown[] = [];
   const signals: AbortSignal[] = [];
@@ -41,7 +41,7 @@ test('createEffect: selected changes -> aborts and cleans previous run before ne
 });
 
 test('createEffect: custom equality and deferred initial run -> invokes only distinct selections', () => {
-  const store = createStore({ count: 0 });
+  const store = new Store({ count: 0 });
   const values: number[] = [];
   const stop = createEffect(store, state => ({ count: state.count }), selected => {
     values.push(selected.count);
@@ -103,7 +103,7 @@ test('listenActions: cleanup emits an action -> completes cleanup before FIFO ca
 });
 
 test('createEffect: initial callback disposes itself -> unsubscribes and cleans returned resource once', () => {
-  const store = createStore(0);
+  const store = new Store(0);
   const events: string[] = [];
   const stop = createEffect(store, state => state, (_, { dispose, signal }) => {
     events.push('run');
@@ -351,7 +351,7 @@ test('listenActions: void cleanup returns a rejected promise -> reports rather t
 });
 
 test('createEffect: initial callback writes state -> cleans initial resource before rerun', () => {
-  const store = createStore(0);
+  const store = new Store(0);
   const events: string[] = [];
   const stop = createEffect(store, state => state, value => {
     events.push(`start:${value}`);

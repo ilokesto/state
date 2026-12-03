@@ -151,8 +151,8 @@ test('Given validate and debounce in either declaration order, when valid and in
     const debounceThenValidate = pipe.use(debounce(10)).use(validate(schema)).create({ count: 0 });
 
     // When
-    validateThenDebounce.setState({ count: -1 });
-    debounceThenValidate.setState({ count: -1 });
+    validateThenDebounce.set({ count: -1 });
+    debounceThenValidate.set({ count: -1 });
 
     // Then
     expect(validations).toEqual([-1]);

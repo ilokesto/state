@@ -9,7 +9,7 @@ import { definePipeableMiddleware } from '../utils/pipe/metadata.js';
 import type { PipeableMiddleware } from '../utils/pipe/metadata.js';
 import type { PipeAnyMiddleware, PipeMiddlewareMetadata } from '../utils/pipe/types.js';
 
-type StoreSetStateAction<T> = Parameters<Store<T>['setState']>[0];
+type StoreSetStateAction<T> = import('@ilokesto/store').SetStateAction<T>;
 
 type CurriedDevtools = PipeableMiddleware<
   PipeAnyMiddleware,
@@ -178,7 +178,7 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
 
     switch (message.payload.type) {
       case 'RESET':
-        runDispatchAction(() => { store.setState(() => store.getInitialState()); });
+        runDispatchAction(() => { store.update(() => store.getInitialState() as T); });
         initialize();
         break;
       case 'COMMIT':
@@ -198,7 +198,7 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
           throw new TypeError('DevTools state deserialization must be synchronous');
         }
         if (message.payload.type === 'ROLLBACK') {
-          runDispatchAction(() => { store.setState(() => state as T); });
+          runDispatchAction(() => { store.update(() => state as T); });
           break;
         }
         // A jump is immediate, even with timing middleware. Validate before
@@ -207,7 +207,7 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
         const validated = validateState(store, state as T);
         if ('issues' in validated) break;
         resetRestoreBaseline(store);
-        store.replaceState(validated.value, devtoolsRestoreSource);
+        store.set(validated.value, { bypassMiddleware: true, source: devtoolsRestoreSource });
         break;
       }
       default:
@@ -220,7 +220,7 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
     registerStoreCleanup(store, () => { devTools.unsubscribe?.(); });
   }
 
-  store.pushMiddleware((nextState: StoreSetStateAction<T>, next) => {
+  store.addMiddleware((nextState: StoreSetStateAction<T>, next) => {
     if (isDisposed) {
       next(nextState);
       return;
@@ -253,7 +253,7 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
       // their actual sequences only after committing; nested scopes win.
       endObservation();
     }
-  });
+  }, { position: 'append' });
 
   return store;
 };
@@ -316,14 +316,14 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
  * import { pipe } from '@ilokesto/state/utils';
  *
  * const store = pipe.use(devtools('counter')).create({ count: 0 });
- * store.setState({ count: 1 });
+ * store.set({ count: 1 });
  *
  * const inspectedStore = pipe.use(devtools({
  *   name: 'debug counter',
  *   enabled: true,
  *   stateSanitizer: (state) => ({ count: (state as { count: number }).count }),
  * })).create({ count: 0 });
- * inspectedStore.setState({ count: 2 });
+ * inspectedStore.set({ count: 2 });
  * ```
  */
 export function devtools(name: string, options?: DevtoolsOptions): CurriedDevtools;
@@ -385,14 +385,14 @@ export function devtools(name: string, options?: DevtoolsOptions): CurriedDevtoo
  * import { pipe } from '@ilokesto/state/utils';
  *
  * const store = pipe.use(devtools('counter')).create({ count: 0 });
- * store.setState({ count: 1 });
+ * store.set({ count: 1 });
  *
  * const inspectedStore = pipe.use(devtools({
  *   name: 'debug counter',
  *   enabled: true,
  *   stateSanitizer: (state) => ({ count: (state as { count: number }).count }),
  * })).create({ count: 0 });
- * inspectedStore.setState({ count: 2 });
+ * inspectedStore.set({ count: 2 });
  * ```
  */
 export function devtools(options: DevtoolsOptions & { readonly name: string }): CurriedDevtools;

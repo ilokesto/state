@@ -5,7 +5,7 @@ import { cpus, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { createStore } from '../dist/index.js';
+import { Store } from '../dist/index.js';
 import { dispose, history, memoryStorage, persist } from '../dist/middleware/index.js';
 import { pipe } from '../dist/utils/index.js';
 
@@ -27,10 +27,10 @@ export async function measureBehavior(iterations) {
     throw new RangeError('iterations must be a positive safe integer');
   }
   const selector = await measure(() => {
-    const store = createStore({ count: 0, unrelated: 0 });
+    const store = new Store({ count: 0, unrelated: 0 });
     let computations = 0;
     let notifications = 0;
-    const stop = store.subscribeSelector(
+    const stop = store.subscribe(
       state => { computations += 1; return state.count; },
       () => { notifications += 1; },
     );

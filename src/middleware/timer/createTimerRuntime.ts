@@ -91,7 +91,7 @@ export function validateTimerSettings(settings: TimerSettings): void {
  * };
  * validateTimerSettings(settings);
  * const timer = createTimerRuntime(store, settings);
- * store.setState(value => value + 1);
+ * store.update(value => value + 1);
  * if (timer.pending()) {
  *   timer.flush();
  * }
@@ -101,7 +101,7 @@ export function createTimerRuntime<State>(
   store: Store<State>,
   settings: TimerSettings,
 ): TimerControls {
-  type Action = Parameters<Store<State>['setState']>[0];
+  type Action = import('@ilokesto/store').SetStateAction<State>;
   type Next = (action: Action) => void;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let updates: Action[] = [];
@@ -166,7 +166,7 @@ export function createTimerRuntime<State>(
   };
 
   registerTimerCancellation(store, cancel);
-  store.pushMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     if (isTimerReplay(store)) {
       next(action);
       return;
@@ -182,7 +182,7 @@ export function createTimerRuntime<State>(
       updates.push(action);
       savedNext = next;
     }
-  });
+  }, { position: 'append' });
 
   return Object.freeze({ flush, cancel, pending: () => updates.length > 0 });
 }

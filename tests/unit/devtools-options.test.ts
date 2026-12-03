@@ -405,7 +405,7 @@ test('devtools: deferred update pipeline -> jump is immediate and does not echo 
     const pending: (() => void)[] = [];
     const defer = definePipeableMiddleware(
       <T>(store: Store<T>) => {
-        store.pushMiddleware((state, next) => { pending.push(() => next(state)); });
+        store.addMiddleware((state, next) => { pending.push(() => next(state)); }, { position: 'append' });
         return store;
       },
       { id: '@test/defer-devtools' },
@@ -514,13 +514,13 @@ test('devtools: downstream middleware dispatches before next -> each commit reta
       store,
     );
     let nested = false;
-    store.pushMiddleware((state, next) => {
+    store.addMiddleware((state, next) => {
       if (!nested) {
         nested = true;
         reducer.dispatch({ type: 'inner', payload: 10 });
       }
       next(state);
-    });
+    }, { position: 'append' });
 
     reducer.dispatch({ type: 'outer', payload: 1 });
 

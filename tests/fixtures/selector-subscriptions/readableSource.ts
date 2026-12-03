@@ -1,4 +1,4 @@
-import type { ReadableStore } from '@ilokesto/store';
+import type { ReadableStore } from '../../../src/index';
 import { initialState, TrackingStore } from './helpers';
 
 export function readableSource() {
@@ -6,10 +6,7 @@ export function readableSource() {
   const source: ReadableStore<typeof initialState> = {
     getState() { return backing.getState(); },
     getInitialState() { return backing.getInitialState(); },
-    subscribe(listener) { return backing.subscribe(listener); },
-    subscribeSelector(selector, listener, equality) {
-      return backing.subscribeSelector(selector, listener, equality);
-    },
+    subscribe: backing.subscribe.bind(backing),
   };
   return { source, backing };
 }

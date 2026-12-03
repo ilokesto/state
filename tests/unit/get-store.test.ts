@@ -69,7 +69,7 @@ test('Given reducer-backed state with a string type field, when it is replaced d
   createSvelteStore(reduceTypedState, store);
 
   // When
-  store.setState(replacement);
+  store.set(replacement);
 
   // Then
   expect(store.getState()).toEqual(replacement);
@@ -80,7 +80,7 @@ test('Given one Store and one reducer identity, when getStore registers it twice
   // Given
   type IdentityStateAction = Readonly<{ type: 'increment'; count: number }>;
   const store = new Store<IdentityStateAction>({ type: 'increment', count: 1 });
-  const middlewareSpy = spyOn(store, 'unshiftMiddleware');
+  const middlewareSpy = spyOn(store, 'addMiddleware');
   let reducerCalls = 0;
   const reducer: ReduceFn<IdentityStateAction, IdentityStateAction> = (_state, action) => {
     reducerCalls += 1;
@@ -103,7 +103,7 @@ test('getStore: direct undefined state replacement -> bypasses the reducer', () 
   const store = new Store<number | undefined>(1);
   getStore(store, (_state, action: IncrementAction) => action.amount);
 
-  store.setState(undefined);
+  store.set(undefined);
 
   expect(store.getState()).toBeUndefined();
 });
@@ -137,4 +137,18 @@ test('Given a Store with a reducer, when a different reducer identity is registe
   expect(firstReducerCalls).toBe(1);
   expect(conflictingReducerCalls).toBe(0);
   expect(store.getState()).toEqual({ type: 'ready', count: 3 });
+});
+
+
+test('getStore: callable reducer action -> middleware receives its identity without invoking it', () => {
+  const store = new Store(0);
+  const action = Object.assign(() => { throw new Error('action was invoked'); }, { type: 'increment' });
+  getStore(store, (state, dispatched: typeof action) => {
+    expect(dispatched).toBe(action);
+    return state + 1;
+  });
+
+  dispatchStoreAction(store, action);
+
+  expect(store.getState()).toBe(1);
 });

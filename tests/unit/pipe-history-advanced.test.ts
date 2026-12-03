@@ -24,10 +24,10 @@ test('group: nested callbacks and exceptions -> retains committed work as one re
 
 test('group: empty rejected and no-op writes -> preserves the redo branch until a changed commit', () => {
   const store = history()(new Store<number>(0));
-  store.pushMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     const candidate = typeof action === 'function' ? action(store.getState()) : action;
     if (candidate >= 0) next(() => candidate);
-  });
+  }, { position: 'append' });
   store.set(1);
   store.undo();
 

@@ -8,9 +8,10 @@ export const selectLabel = state => state.label;
 class TrackedStore extends Store {
   active = 0;
   cleaned = 0;
-  subscribeSelector(selector, listener, equality) {
+  subscribe(selector, listener, options) {
+    if (listener === undefined) return super.subscribe(selector);
     this.active++;
-    const unsubscribe = super.subscribeSelector(selector, listener, equality);
+    const unsubscribe = super.subscribe(selector, listener, options);
     return () => { this.active--; unsubscribe(); };
   }
 }

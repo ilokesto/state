@@ -12,20 +12,18 @@ import * as solid from '../../../dist/core/Solid/index.js';
 import { dispose, persist } from '../../../dist/middleware/index.js';
 import { pipe } from '../../../dist/utils/pipe/index.js';
 import {
-  batch, createStore, derived, focus, createStoreFamily, memoizeSelector,
-  trackedDerived, withLifecycle,
+  batch, derived, createStoreFamily, withLifecycle,
 } from '../../../dist/index.js';
 
 export function registryComposition(framework) {
-  const source = createStore({ count: 1, other: 0 });
-  const count = focus(source, value => value.count, (value, count) => ({ ...value, count }));
-  const memo = memoizeSelector(value => value * 2);
-  const doubled = derived(count, memo);
+  const source = new Store({ count: 1, other: 0 });
+  const count = derived(source, value => value.count, (value, count) => ({ ...value, count }));
+  const doubled = derived(count, value => value * 2);
   let calculations = 0;
-  const tracked = trackedDerived(source, value => {
+  const tracked = derived(source, value => {
     calculations++;
     return value.count;
-  });
+  }, { tracking: "shallow" });
   const combined = derived([tracked, doubled], ([count, doubled]) => ({ count, doubled }));
   let active = 0;
   const family = createStoreFamily(() => withLifecycle(combined, ({ onCleanup }) => {
@@ -72,7 +70,7 @@ export function registryComposition(framework) {
   }
   const act = action => framework === 'react' ? flushSync(action) : action();
   const seen = [];
-  const stop = view.subscribeSelector(value => value, value => seen.push(value));
+  const stop = view.subscribe(value => value, value => seen.push(value));
   try {
     const initial = read();
     const before = calculations;
@@ -102,7 +100,6 @@ export function registryComposition(framework) {
     tracked.dispose();
     doubled.dispose();
     count.dispose();
-    memo.clear();
   }
 }
 
@@ -113,23 +110,20 @@ function source() {
   const readable = {
     getState() { return backing.getState(); },
     getInitialState() { return backing.getInitialState(); },
-    subscribe(listener) { return backing.subscribe(listener); },
-    subscribeSelector(selector, listener, equality) {
+    subscribe(selector, listener, options) {
+      if (listener === undefined) return backing.subscribe(selector);
       active++;
-      const unsubscribe = backing.subscribeSelector(selector, (next, previous) => {
+      const unsubscribe = backing.subscribe(selector, (next, previous) => {
         notifications++;
         listener(next, previous);
-      }, equality);
+      }, options);
       return () => { active--; unsubscribe(); };
     },
   };
   const writable = {
     ...readable,
-    setState(next) { backing.setState(next); },
     set(next) { backing.set(next); },
     update(updater) { backing.update(updater); },
-    pushMiddleware(middleware) { backing.pushMiddleware(middleware); },
-    unshiftMiddleware(middleware) { backing.unshiftMiddleware(middleware); },
   };
   return { backing, readable, writable, active: () => active, notifications: () => notifications };
 }
@@ -154,16 +148,16 @@ export function svelteInitialSubscription(readonly, selected) {
     thrown = error;
   }
   const failedActive = input.active();
-  input.backing.setState(state => ({ ...state, count: 2 }));
+  input.backing.update(state => ({ ...state, count: 2 }));
   const failedNotifications = input.notifications();
   const values = [];
   const unsubscribe = readable.subscribe(value => {
     values.push(typeof value === 'number' ? value : value.count);
-    if (values.length === 1) input.backing.setState(state => ({ ...state, count: 3 }));
+    if (values.length === 1) input.backing.update(state => ({ ...state, count: 3 }));
   });
   const connected = input.active();
   unsubscribe();
-  input.backing.setState(state => ({ ...state, count: 4 }));
+  input.backing.update(state => ({ ...state, count: 4 }));
   return {
     sameThrownValue: thrown === failure, failedCalls, failedActive, failedNotifications,
     values, connected, remaining: input.active(), notifications: input.notifications(),
@@ -204,15 +198,15 @@ export function scoped(framework) {
     read = () => current;
   }
   const first = read();
-  input.backing.setState(state => ({ ...state, label: 'unrelated' }));
+  input.backing.update(state => ({ ...state, label: 'unrelated' }));
   const stable = read() === first;
   const skipped = input.notifications();
-  input.backing.setState(state => ({ ...state, count: 2 }));
+  input.backing.update(state => ({ ...state, count: 2 }));
   const changed = read().nested.count;
   const active = input.active();
   const exposed = [...writers(adapter), ...writers(value)];
   cleanup();
-  input.backing.setState(state => ({ ...state, count: 3 }));
+  input.backing.update(state => ({ ...state, count: 3 }));
   return { stable, skipped, changed, active, exposed, remaining: input.active(), stopped: read().nested.count, notifications: input.notifications() };
 }
 
@@ -237,18 +231,18 @@ export function reactLifecycle(readonly) {
   const first = current;
   const firstWriter = writer;
   const initialRenders = renders;
-  flushSync(() => input.backing.setState(state => ({ ...state, label: 'unrelated' })));
+  flushSync(() => input.backing.update(state => ({ ...state, label: 'unrelated' })));
   const skipped = renders === initialRenders;
   render(select, equalCount);
   const stable = current === first;
   render(select, equalLabel);
-  flushSync(() => input.backing.setState(state => ({ ...state, count: 2 })));
+  flushSync(() => input.backing.update(state => ({ ...state, count: 2 })));
   const replacementEquality = current.nested.count === 1;
-  flushSync(() => input.backing.setState(state => ({ ...state, label: 'changed' })));
+  flushSync(() => input.backing.update(state => ({ ...state, label: 'changed' })));
   const label = current.label;
   const replacementSelector = state => ({ nested: { count: state.count * 10 }, label: state.label });
   render(replacementSelector, equalCount);
-  const write = readonly ? input.writable.setState : writer;
+  const write = readonly ? input.writable.update : writer;
   flushSync(() => write(state => ({ ...state, count: 3 })));
   const count = current.nested.count;
   const text = host.textContent;

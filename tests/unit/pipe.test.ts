@@ -67,20 +67,20 @@ test('Given two pipe middleware, when the builder creates a Store, then it prese
   const trace: string[] = [];
   const first = definePipeableMiddleware((store: Store<{ readonly count: number }>) => {
     trace.push('first:setup');
-    store.pushMiddleware((nextState, next) => {
+    store.addMiddleware((nextState, next) => {
       trace.push('first:before');
       next(nextState);
       trace.push('first:after');
-    });
+    }, { position: 'append' });
     return store;
   }, { id: '@test/first' } as const);
   const second = definePipeableMiddleware((store: Store<{ readonly count: number }>) => {
     trace.push('second:setup');
-    store.pushMiddleware((nextState, next) => {
+    store.addMiddleware((nextState, next) => {
       trace.push('second:before');
       next(nextState);
       trace.push('second:after');
-    });
+    }, { position: 'append' });
     return store;
   }, { id: '@test/second' } as const);
 
@@ -88,7 +88,7 @@ test('Given two pipe middleware, when the builder creates a Store, then it prese
   const firstBuilder = use(asObject(pipe, 'pipe root'), first);
   const builder = use(firstBuilder, second);
   const store = create(builder, { count: 0 });
-  store.setState({ count: 1 });
+  store.set({ count: 1 });
 
   // Then
   expect(Object.keys(firstBuilder)).toEqual(['use', 'create']);

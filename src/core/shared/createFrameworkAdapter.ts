@@ -1,4 +1,5 @@
-import type { Store, StoreApi } from '@ilokesto/store';
+import type { Store } from '@ilokesto/store';
+import type { StoreApi } from '../../types/StoreApi.js';
 
 import { getStore } from '../../lib/getStore.js';
 import { createReducer } from '../../lib/createReducer.js';

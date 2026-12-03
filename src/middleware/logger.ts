@@ -5,7 +5,7 @@ import { definePipeableMiddleware } from '../utils/pipe/metadata.js';
 import type { PipeableMiddleware } from '../utils/pipe/metadata.js';
 import type { PipeAnyMiddleware, PipeMiddlewareMetadata } from '../utils/pipe/types.js';
 
-type StoreSetStateAction<T> = Parameters<Store<T>['setState']>[0];
+type StoreSetStateAction<T> = import('@ilokesto/store').SetStateAction<T>;
 
 type LoggerOptions = {
   /** Whether to collapse each console group. Defaults to false. */
@@ -31,7 +31,7 @@ const applyLogger = <T>(initialState: T | Store<T>, options: LoggerOptions) => {
   const store = getStore(initialState);
   const isProduction = typeof process !== 'undefined' && process.env.NODE_ENV === 'production';
 
-  store.pushMiddleware((nextState: StoreSetStateAction<T>, next) => {
+  store.addMiddleware((nextState: StoreSetStateAction<T>, next) => {
     if (isProduction) {
       next(nextState);
       return;
@@ -86,7 +86,7 @@ const applyLogger = <T>(initialState: T | Store<T>, options: LoggerOptions) => {
     } finally {
       console.groupEnd();
     }
-  });
+  }, { position: 'append' });
 
   return store;
 };
@@ -124,7 +124,7 @@ const applyLogger = <T>(initialState: T | Store<T>, options: LoggerOptions) => {
  *   .use(logger({ collapsed: true, diff: true }))
  *   .create({ count: 0 });
  *
- * store.setState({ count: 1 });
+ * store.set({ count: 1 });
  * // Outside production, logs the previous state, next state, and count change.
  * ```
  */

@@ -12,15 +12,15 @@ test('Given committed states, when history controls replay and branch, then stac
   expect(store.canRedo()).toBeFalse();
   store.undo();
   store.redo();
-  store.setState({ value: 1 });
-  store.setState({ value: 2 });
+  store.set({ value: 1 });
+  store.set({ value: 2 });
   store.undo();
   expect(store.getState()).toEqual({ value: 1 });
   store.undo();
   expect(store.getState()).toEqual({ value: 0 });
   store.redo();
   expect(store.getState()).toEqual({ value: 1 });
-  store.setState({ value: 5 });
+  store.set({ value: 5 });
   expect(store.getState()).toEqual({ value: 5 });
   expect(store.canUndo()).toBeTrue();
   expect(store.canRedo()).toBeFalse();
@@ -33,11 +33,11 @@ test('Given bounded history limits, when commits exceed capacity, then zero, one
   const defaults = pipe.use(history()).create({ value: 0 });
 
   // When
-  disabled.setState({ value: 1 });
-  single.setState({ value: 1 });
-  single.setState({ value: 2 });
+  disabled.set({ value: 1 });
+  single.set({ value: 1 });
+  single.set({ value: 2 });
   for (let value = 1; value <= 301; value += 1) {
-    defaults.setState({ value });
+    defaults.set({ value });
   }
   single.undo();
   for (let count = 0; count < 300; count += 1) {
@@ -60,10 +60,10 @@ test('Given a changed stack, when an updater throws or history clears, then fail
   // Given
   const store = pipe.use(history({ limit: 2 })).create({ value: 0 });
   const failure = new TypeError('updater failed');
-  store.setState({ value: 1 });
+  store.set({ value: 1 });
 
   // When / Then
-  expect(() => store.setState(() => {
+  expect(() => store.update(() => {
     throw failure;
   })).toThrow(failure);
   store.undo();

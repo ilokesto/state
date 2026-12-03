@@ -19,8 +19,8 @@ test('status bridge: hydration listener commits reentrantly -> full and selected
   const status = createPersistStatusStore(store.persist);
   let full = status.getState();
   let pending = full.pending;
-  const stopFull = status.subscribeSelector(value => value, value => { full = value; });
-  const stopPending = status.subscribeSelector(value => value.pending, value => { pending = value; });
+  const stopFull = status.subscribe(value => value, value => { full = value; });
+  const stopPending = status.subscribe(value => value.pending, value => { pending = value; });
 
   await store.persist.rehydrate();
 
@@ -43,7 +43,7 @@ test('status bridge: independent subscriptions -> reconnects at current status w
   let notifications = 0;
   const stop = status.subscribe(() => { notifications++; });
   const pending: boolean[] = [];
-  const stopSelection = status.subscribeSelector(state => state.pending, next => pending.push(next));
+  const stopSelection = status.subscribe(state => state.pending, next => pending.push(next));
 
   await store.persist.rehydrate();
   store.persist.pause();
@@ -54,7 +54,7 @@ test('status bridge: independent subscriptions -> reconnects at current status w
   stopSelection();
   store.set({ count: 2 });
   const reconnected: boolean[] = [];
-  const stopReconnected = status.subscribeSelector(state => state.pending, next => reconnected.push(next));
+  const stopReconnected = status.subscribe(state => state.pending, next => reconnected.push(next));
   await store.persist.flush();
   stopReconnected();
 

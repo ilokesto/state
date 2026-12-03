@@ -31,7 +31,6 @@ function trackedResource() {
     store: {
       ...original.store,
       subscribe: track(original.store.subscribe),
-      subscribeSelector: track(original.store.subscribeSelector),
     },
   };
   return { resource, calls, active: () => active };

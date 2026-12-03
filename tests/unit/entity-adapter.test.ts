@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createStore } from '../../src/index';
+import { Store } from '../../src/index';
 import { createEntityAdapter } from '../../src/utils/index';
 
 type Book = {
@@ -91,9 +91,9 @@ test('entity removeMany: repeated and missing IDs -> removes only existing value
 
 test('entity store integration: no-op then real update -> notifies only for real state change', () => {
   const book: Book = { id: 'a', title: 'Alpha' };
-  const store = createStore(books.getInitialState([book]));
+  const store = new Store(books.getInitialState([book]));
   const selected: number[] = [];
-  const unsubscribe = store.subscribeSelector(books.selectTotal, (count) => selected.push(count));
+  const unsubscribe = store.subscribe(books.selectTotal, (count) => selected.push(count));
 
   store.update((state) => books.addOne(state, book));
   store.update((state) => books.addOne(state, { id: 'b', title: 'Beta' }));

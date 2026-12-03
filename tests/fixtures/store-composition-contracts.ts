@@ -1,11 +1,9 @@
 import {
-  batch, createStore, derived, focus, createStoreFamily, memoizeSelector,
-  trackedDerived, withLifecycle,
+  batch, Store, derived, createStoreFamily, withLifecycle,
 } from '@ilokesto/state';
 import type {
-  DerivedOptions, SourceValues, WritableFocus, StoreFamily, StoreFamilyOptions,
-  MemoizedSelector, MemoizeSelectorOptions, TrackedDerivedOptions,
-  DisposableReadableStore, LifecycleScope, LifecycleStart,
+  DerivedOptions, SourceValues, StoreFamily, StoreFamilyOptions,
+  ReadableStore, WritableStore, DisposableStore, LifecycleScope, LifecycleStart,
 } from '@ilokesto/state';
 import * as react from '@ilokesto/state/react';
 import * as vue from '@ilokesto/state/vue';
@@ -13,24 +11,21 @@ import * as angular from '@ilokesto/state/angular';
 import * as solid from '@ilokesto/state/solid';
 import * as svelte from '@ilokesto/state/svelte';
 
-const source = createStore({ count: 1, label: 'unchanged' });
-const selected: WritableFocus<number> = focus(source, value => value.count,
+const source = new Store({ count: 1, label: 'unchanged' });
+const selected: ReadableStore<number> & WritableStore<number> & DisposableStore = derived(source, value => value.count,
   (value, count) => ({ ...value, count }));
-const cacheOptions: MemoizeSelectorOptions<number> = { maxSize: 2 };
-const memo: MemoizedSelector<number, number> = memoizeSelector(value => value * 2, cacheOptions);
 const options: DerivedOptions<number> = { equalityFn: Object.is };
-const doubled: DisposableReadableStore<number> = derived(selected, memo, options);
-const trackedOptions: TrackedDerivedOptions<number> = { equalityFn: Object.is };
-const tracked = trackedDerived(source, value => value.count, trackedOptions);
+const doubled: ReadableStore<number> & DisposableStore = derived(selected, value => value * 2, options);
+const tracked = derived(source, value => value.count, { tracking: "shallow", equalityFn: Object.is });
 const values: SourceValues<readonly [typeof doubled, typeof tracked]> = [2, 1];
 const combined = derived([doubled, tracked] as const, ([twice, count]) => ({ twice, count }));
 const start: LifecycleStart = (scope: LifecycleScope) => {
   scope.onCleanup(() => undefined);
 };
-const familyOptions: StoreFamilyOptions<string, DisposableReadableStore<{ twice: number; count: number }>> = {
+const familyOptions: StoreFamilyOptions<string, (ReadableStore<{ twice: number; count: number }> & DisposableStore)> = {
   onRemove: (_store, key) => { key.toUpperCase(); },
 };
-const family: StoreFamily<string, DisposableReadableStore<{ twice: number; count: number }>> =
+const family: StoreFamily<string, (ReadableStore<{ twice: number; count: number }> & DisposableStore)> =
   createStoreFamily((_key: string) => withLifecycle(combined, start), familyOptions);
 const view = family.get('counter');
 
@@ -55,4 +50,3 @@ combined.dispose();
 tracked.dispose();
 doubled.dispose();
 selected.dispose();
-memo.clear();
