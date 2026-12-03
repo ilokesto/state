@@ -1,4 +1,4 @@
-import type { ReadableStore } from '@ilokesto/store';
+import type { ReadableStore } from '../../types/StoreApi.js';
 
 /**
  * A state snapshot that preserves callable types exactly.

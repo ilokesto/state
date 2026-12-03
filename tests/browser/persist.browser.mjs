@@ -9,7 +9,7 @@ import { chromium } from '@playwright/test';
 const root = new URL('../../', import.meta.url);
 const installedStore = new URL('node_modules/@ilokesto/store/', root);
 const document = `<!doctype html><html><head>
-<script type="importmap">{"imports":{"@ilokesto/store":"/store/dist/index.js"}}</script>
+<script type="importmap">{"imports":{"@ilokesto/store":"/store/dist/index.js","@ilokesto/store/utils":"/store/dist/utils/index.js"}}</script>
 </head><body></body></html>`;
 let server;
 let browser;
@@ -128,7 +128,7 @@ for (const rejects of [false, true]) {
         const initial = store.getState();
         let thrown;
         try {
-          store.setState({ count: 2 });
+          store.set({ count: 2 });
         } catch (error) {
           thrown = error;
         }

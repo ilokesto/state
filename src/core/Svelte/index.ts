@@ -1,4 +1,5 @@
-import type { Store, StoreApi, ReadableStore } from '@ilokesto/store';
+import type { Store } from '@ilokesto/store';
+import type { StoreApi, ReadableStore } from '../../types/StoreApi.js';
 import type { ReducerState } from '../../lib/createReducer.js';
 
 import type { ReduceFn, ReducerAction } from '../../types/ReduceFn.js';
@@ -86,8 +87,8 @@ export function create<T, Action extends ReducerAction>(
  * - readOnly `UseState<T>['readOnly']` - Provides a read-only view of state snapshots.
  * @example
  * ```ts
- * import { createStore } from '@ilokesto/store';
- * const store = createStore(0);
+ * import { Store } from '@ilokesto/store';
+ * const store = new Store(0);
  * const counter = bind(store);
  * ```
  */
@@ -109,9 +110,9 @@ export function bind<T>(store: StoreApi<T>) {
  * - readOnly `UseReducer<T, Action>['readOnly']` - Provides a read-only view of state snapshots.
  * @example
  * ```ts
- * import { createStore } from '@ilokesto/store';
- * const store = createStore(0);
- * const dispatch = (action: { type: 'reset' }) => store.setState(0);
+ * import { Store } from '@ilokesto/store';
+ * const store = new Store(0);
+ * const dispatch = (action: { type: 'reset' }) => store.set(0);
  * const counter = bindReducer({ store, dispatch });
  * ```
  */
@@ -129,8 +130,8 @@ export function bindReducer<T, Action extends ReducerAction>(state: ReducerState
  * - readOnly `UseReadonlyState<T>['readOnly']` - Provides a read-only view of state snapshots.
  * @example
  * ```ts
- * import { createStore } from '@ilokesto/store';
- * const store = createStore(0);
+ * import { Store } from '@ilokesto/store';
+ * const store = new Store(0);
  * const counter = bindReadonly(store);
  * ```
  */

@@ -1,4 +1,4 @@
-import { createEffect, createResource, createStore, listenActions } from '@ilokesto/state';
+import { createEffect, createResource, Store, listenActions } from '@ilokesto/state';
 import type {
   ActionSource, EffectCallback, EffectCleanup, EffectContext, EffectOptions,
   ReadableStore, Resource, ResourceContext, ResourceResult, ResourceRunOptions,
@@ -46,7 +46,7 @@ type RequiredInput = Assert<Equal<Parameters<typeof resource.run>[0], string>>;
 type NoStoreWrite = Assert<Equal<'setState' extends keyof typeof readable ? true : false, false>>;
 type Statuses = Assert<Equal<ResourceState<number>['status'], 'idle' | 'pending' | 'success' | 'error'>>;
 
-const store = createStore({ count: 0 });
+const store = new Store({ count: 0 });
 const effectOptions: EffectOptions = { onError: (_error: unknown) => undefined };
 const selectorOptions: SelectorEffectOptions<number> = {
   ...effectOptions,

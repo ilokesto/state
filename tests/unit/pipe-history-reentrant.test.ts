@@ -14,13 +14,13 @@ test('undo: restore throws after queued middleware replacement -> retains interv
   })).create({ count: 0, locked: false });
   store.set({ count: 1, locked: false });
   let intervene = false;
-  store.pushMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     if (intervene) {
       intervene = false;
-      store.replaceState({ count: 5, locked: true });
+      store.set({ count: 5, locked: true }, { bypassMiddleware: true });
     }
     next(action);
-  });
+  }, { position: 'append' });
   let once = true;
   const stop = store.subscribe(() => {
     if (!once) return;
@@ -50,13 +50,13 @@ test('undo: middleware edits an untracked field before forwarding -> preserves t
   })).create({ count: 0, label: 'initial' });
   store.set({ count: 1, label: 'before' });
   let intervene = true;
-  store.pushMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     if (intervene) {
       intervene = false;
       store.set({ count: 1, label: 'user edit' });
     }
     next(action);
-  });
+  }, { position: 'append' });
 
   store.undo();
 
@@ -125,13 +125,13 @@ test('undo: reentrant middleware commits before replay -> records restoration as
   const store = history()(new Store<number>(0));
   store.set(1);
   let reenter = true;
-  store.pushMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     if (reenter) {
       reenter = false;
       store.set(5);
     }
     next(action);
-  });
+  }, { position: 'append' });
 
   store.undo();
 
@@ -148,7 +148,7 @@ test('undo: rejected replay -> keeps both stacks unchanged until the middleware 
   const store = history()(new Store<number>(0));
   store.set(1);
   let reject = true;
-  store.unshiftMiddleware((action, next) => { if (!reject) next(action); });
+  store.addMiddleware((action, next) => { if (!reject) next(action); }, { position: 'prepend' });
   const snapshot = store.getHistoryStatus();
 
   store.undo();
@@ -166,13 +166,13 @@ test('undo: middleware replaces state before evaluating replay -> keeps the inte
   const store = history()(new Store<number>(0));
   store.set(1);
   let replace = true;
-  store.pushMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     if (replace) {
       replace = false;
-      store.replaceState(5);
+      store.set(5, { bypassMiddleware: true });
     }
     next(action);
-  });
+  }, { position: 'append' });
 
   store.undo();
   store.undo();
@@ -188,13 +188,13 @@ test('undo: middleware replacement during queued replay -> retains pre-evaluatio
   const store = history()(new Store<number>(0));
   store.set(1);
   let replace = false;
-  store.pushMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     if (replace) {
       replace = false;
-      store.replaceState(5);
+      store.set(5, { bypassMiddleware: true });
     }
     next(action);
-  });
+  }, { position: 'append' });
   const stop = store.subscribe(() => {
     if (store.getState() !== 2) return;
     replace = true;
@@ -219,10 +219,10 @@ test('undo: middleware changes only untracked fields -> keeps the selected entry
   })).create({ count: 0, label: 'initial' });
   store.set({ count: 1, label: 'edited' });
   let rejectSelection = true;
-  store.pushMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     if (rejectSelection) next(() => ({ ...store.getState(), label: 'still edited' }));
     else next(action);
-  });
+  }, { position: 'append' });
 
   store.undo();
 
@@ -250,10 +250,10 @@ test('undo: middleware transforms a replay -> redo restores the actual state bef
   const store = history()(new Store<number>(0));
   store.set(10);
   let transform = true;
-  store.pushMiddleware((action, next) => {
+  store.addMiddleware((action, next) => {
     const candidate = typeof action === 'function' ? action(store.getState()) : action;
     next(() => transform ? candidate + 1 : candidate);
-  });
+  }, { position: 'append' });
 
   store.undo();
   transform = false;

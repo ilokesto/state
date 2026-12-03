@@ -1,5 +1,5 @@
 import { expect, test, spyOn } from 'bun:test';
-import { createStore } from '@ilokesto/state';
+import { Store } from '@ilokesto/state';
 import { memoryStorage, persist } from '@ilokesto/state/middleware';
 import { createStoreTestHarness, pipe } from '@ilokesto/state/utils';
 import type { PersistStorageFactory } from '@ilokesto/state/middleware';
@@ -72,7 +72,7 @@ test('createStoreTestHarness: persistence round trip -> waits resolve and cleanu
 });
 
 test('createStoreTestHarness: disposal -> pending and future waits reject without further predicate calls', async () => {
-  const store = createStore(0);
+  const store = new Store(0);
   const harness = createStoreTestHarness(store);
   let calls = 0;
   const waiting = harness.waitFor(() => { calls += 1; return false; });
@@ -87,7 +87,7 @@ test('createStoreTestHarness: disposal -> pending and future waits reject withou
 });
 
 test('createStoreTestHarness: abort and predicate errors -> reject and detach each completed wait', async () => {
-  const store = createStore(0);
+  const store = new Store(0);
   const harness = createStoreTestHarness(store);
   const controller = new AbortController();
   let calls = 0;
@@ -106,7 +106,7 @@ test('createStoreTestHarness: abort and predicate errors -> reject and detach ea
 });
 
 test('createStoreTestHarness: deadline signal -> rejects without polling or remaining predicate', async () => {
-  const store = createStore(0);
+  const store = new Store(0);
   const harness = createStoreTestHarness(store);
   let fireDeadline: () => void = () => { throw new Error('deadline was not registered'); };
   const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void) => {
@@ -130,7 +130,7 @@ test('createStoreTestHarness: deadline signal -> rejects without polling or rema
 });
 
 test('createStoreTestHarness: successful wait -> releases deadline and abort listener', async () => {
-  const store = createStore(0);
+  const store = new Store(0);
   const harness = createStoreTestHarness(store);
   const controller = new AbortController();
   const removeListener = spyOn(controller.signal, 'removeEventListener');
@@ -154,7 +154,7 @@ test('createStoreTestHarness: successful wait -> releases deadline and abort lis
 });
 
 test('createStoreTestHarness: future predicate throws -> other waits and store notifications continue', async () => {
-  const store = createStore(0);
+  const store = new Store(0);
   const harness = createStoreTestHarness(store);
   const failed = harness.waitFor(value => {
     if (value === 1) {

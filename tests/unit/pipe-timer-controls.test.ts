@@ -70,9 +70,9 @@ for (const kind of ['debounce', 'throttle'] as const) {
     const observed: number[] = [];
     store.subscribe(() => observed.push(store.getState()));
 
-    store.setState(3);
+    store.set(3);
     store.update((value) => value + 2);
-    store.setState(10);
+    store.set(10);
     store.update((value) => value * 2);
     timer.flush();
     timer.flush();
@@ -279,7 +279,7 @@ for (const kind of ['debounce', 'throttle'] as const) {
 test('throttle: downstream middleware drops leading update -> updater is never evaluated', () => {
   const store = throttle(10)(new Store(0));
   let calls = 0;
-  store.pushMiddleware(() => undefined);
+  store.addMiddleware(() => undefined, { position: 'append' });
 
   store.update(() => { calls += 1; return 1; });
 

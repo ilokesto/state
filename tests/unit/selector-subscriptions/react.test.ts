@@ -31,7 +31,7 @@ describe('React selector subscriptions', () => {
   test('readonly server snapshot: custom equality -> initial selection is stable instead of current state', () => {
     useServerSnapshot = true;
     const { source, backing } = readableSource();
-    backing.setState(state => ({ ...state, count: 9 }));
+    backing.update(state => ({ ...state, count: 9 }));
     const useCounter = bindReadonly(source);
 
     const selected = useCounter(selectNestedCount, equalNestedCount);
@@ -52,13 +52,13 @@ describe('React selector subscriptions', () => {
     expect(store.activeSelectorSubscriptions).toBe(1);
 
     // When
-    store.setState((state) => ({ ...state, label: 'unrelated' }));
+    store.update((state) => ({ ...state, label: 'unrelated' }));
 
     // Then
     expect(store.selectorNotifications).toBe(0);
 
     // When
-    store.setState((state) => ({ ...state, count: 2 }));
+    store.update((state) => ({ ...state, count: 2 }));
 
     // Then
     expect(store.selectorNotifications).toBe(1);
@@ -66,7 +66,7 @@ describe('React selector subscriptions', () => {
     // When
     cleanupCallbacks.pop()?.();
     expect(store.activeSelectorSubscriptions).toBe(0);
-    store.setState((state) => ({ ...state, count: 3 }));
+    store.update((state) => ({ ...state, count: 3 }));
 
     // Then
     expect(store.activeSelectorSubscriptions).toBe(0);
@@ -99,7 +99,7 @@ describe('React selector subscriptions', () => {
     // Given
     useServerSnapshot = true;
     const store = new TrackingStore(initialState);
-    store.setState({ count: 9, label: 'current' });
+    store.set({ count: 9, label: 'current' });
     const useCounter = create(store);
 
     // When
@@ -124,7 +124,7 @@ for (const readonly of [false, true]) {
       : writableAdapter(selectNestedCount, equalNestedCount);
     const before = selected;
 
-    backing.setState(state => ({ ...state, label: 'unrelated' }));
+    backing.update(state => ({ ...state, label: 'unrelated' }));
 
     expect(backing.selectorNotifications).toBe(0);
     expect(selected).toBe(before);
@@ -133,12 +133,12 @@ for (const readonly of [false, true]) {
       expect('setState' in selected).toBe(false);
       expect('dispatch' in selected).toBe(false);
     }
-    backing.setState(state => ({ ...state, count: 2 }));
+    backing.update(state => ({ ...state, count: 2 }));
     expect(backing.selectorNotifications).toBe(1);
 
     cleanupCallbacks.pop()?.();
     expect(backing.activeSelectorSubscriptions).toBe(0);
-    backing.setState(state => ({ ...state, count: 3 }));
+    backing.update(state => ({ ...state, count: 3 }));
     expect(backing.selectorNotifications).toBe(1);
     expect(adapter.readOnly(state => state.count)).toBe(3);
   });

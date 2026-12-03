@@ -17,7 +17,7 @@ function captureLoggerOutput(middleware: ReturnType<typeof logger>): readonly (r
 
   try {
     const store = pipe.use(middleware).create({ count: 0 });
-    store.setState({ count: 1 });
+    store.set({ count: 1 });
 
     return logs;
   } finally {
@@ -59,7 +59,7 @@ test('logger: downstream update throws -> closes the console group and propagate
   const failure = new Error('update failed');
 
   try {
-    expect(() => store.setState(() => { throw failure; })).toThrow(failure);
+    expect(() => store.update(() => { throw failure; })).toThrow(failure);
     expect(groupEnd).toHaveBeenCalledTimes(1);
   } finally {
     group.mockRestore();
@@ -75,7 +75,7 @@ test('logger: object with a value property changes -> logs individual changed ke
   const store = pipe.use(logger({ diff: true })).create({ value: 1, count: 0 });
 
   try {
-    store.setState({ value: 2, count: 3 });
+    store.set({ value: 2, count: 3 });
 
     expect(log).toHaveBeenCalledWith('  value: 1 → 2');
     expect(log).toHaveBeenCalledWith('  count: 0 → 3');

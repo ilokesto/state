@@ -28,9 +28,9 @@ test('Given a throttled Store via pipe, when updates arrive during and after its
 
   try {
     // When
-    store.setState({ count: 1 });
-    store.setState({ count: 2 });
-    store.setState(() => {
+    store.set({ count: 1 });
+    store.set({ count: 2 });
+    store.update(() => {
       droppedUpdaterCalls += 1;
       return { count: 3 };
     });
@@ -43,7 +43,7 @@ test('Given a throttled Store via pipe, when updates arrive during and after its
     // When
     jest.advanceTimersByTime(1);
     dispose(store);
-    store.setState({ count: 4 });
+    store.set({ count: 4 });
 
     // Then
     expect(clearTimeoutSpy).not.toHaveBeenCalled();
@@ -63,12 +63,12 @@ test('Given curried throttles, when default and custom waits elapse, then they r
 
   try {
     // When
-    defaultStore.setState({ count: 1 });
-    defaultStore.setState({ count: 2 });
-    customStore.setState({ count: 1 });
-    customStore.setState({ count: 2 });
+    defaultStore.set({ count: 1 });
+    defaultStore.set({ count: 2 });
+    customStore.set({ count: 1 });
+    customStore.set({ count: 2 });
     jest.advanceTimersByTime(10);
-    customStore.setState({ count: 3 });
+    customStore.set({ count: 3 });
     jest.advanceTimersByTime(289);
 
     // Then
@@ -77,7 +77,7 @@ test('Given curried throttles, when default and custom waits elapse, then they r
 
     // When
     jest.advanceTimersByTime(1);
-    defaultStore.setState({ count: 3 });
+    defaultStore.set({ count: 3 });
 
     // Then
     expect(defaultStore.getState()).toEqual({ count: 3 });
@@ -103,15 +103,15 @@ test('Given a zero-wait throttle, when a second update occurs before queued time
 
   try {
     // When
-    store.setState({ count: 1 });
-    store.setState({ count: 2 });
+    store.set({ count: 1 });
+    store.set({ count: 2 });
 
     // Then
     expect(store.getState()).toEqual({ count: 1 });
 
     // When
     jest.advanceTimersByTime(0);
-    store.setState({ count: 3 });
+    store.set({ count: 3 });
 
     // Then
     expect(store.getState()).toEqual({ count: 3 });
@@ -125,7 +125,7 @@ test('Given invalid waits or duplicate throttle middleware, when setup is attemp
   // Given
   jest.useFakeTimers();
   const store = new Store<CounterState>({ count: 0 });
-  const pushMiddlewareSpy = spyOn(store, 'pushMiddleware');
+  const pushMiddlewareSpy = spyOn(store, 'addMiddleware');
   const timeoutSpy = spyOn(globalThis, 'setTimeout');
 
   try {
@@ -154,10 +154,10 @@ test('Given a throttled Store is disposed during a wait window, when it is updat
 
   try {
     // When
-    store.setState({ count: 1 });
-    store.setState({ count: 2 });
+    store.set({ count: 1 });
+    store.set({ count: 2 });
     dispose(store);
-    store.setState({ count: 3 });
+    store.set({ count: 3 });
     dispose(store);
     jest.advanceTimersByTime(25);
 
@@ -165,7 +165,7 @@ test('Given a throttled Store is disposed during a wait window, when it is updat
     expect(store.getState()).toEqual({ count: 3 });
 
     // When
-    store.setState({ count: 4 });
+    store.set({ count: 4 });
     jest.advanceTimersByTime(25);
     dispose(store);
 

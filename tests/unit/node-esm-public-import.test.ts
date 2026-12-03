@@ -15,7 +15,7 @@ const { throttle } = await import('@ilokesto/state/middleware');
 const { definePipeableMiddleware, pipe } = await import('@ilokesto/state/utils');
 const { default: packageJson } = await import('@ilokesto/state/package.json', { with: { type: 'json' } });
 
-const store = root.createStore(0);
+const store = new root.Store(0);
 store.update(value => value + 1);
 if (store.getState() !== 1) throw new TypeError('Root store construction failed');
 const reduced = root.createReducer((value, action) => value + action.amount, 0);

@@ -11,7 +11,7 @@ type CounterState = {
 test('Given invalid debounce waits, when the middleware factory is called, then each rejects before Store or timer effects', () => {
   // Given
   jest.useFakeTimers();
-  const pushMiddlewareSpy = spyOn(Store.prototype, 'pushMiddleware');
+  const pushMiddlewareSpy = spyOn(Store.prototype, 'addMiddleware');
   const timeoutSpy = spyOn(globalThis, 'setTimeout');
 
   try {
@@ -36,7 +36,7 @@ test('Given a zero-wait debounce, when an update is scheduled, then it commits w
 
   try {
     // When
-    store.setState({ count: 1 });
+    store.set({ count: 1 });
 
     // Then
     expect(store.getState()).toEqual({ count: 0 });

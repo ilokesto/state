@@ -1,27 +1,27 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import * as registry from '@ilokesto/store';
+import * as registryUtils from '@ilokesto/store/utils';
 import * as state from '@ilokesto/state';
 import { history, dispose } from '@ilokesto/state/middleware';
 import { pipe } from '@ilokesto/state/utils';
 import { compileTypeFiles } from '../fixtures/helpers/compileTypeFiles';
 
 test('store composition exports: registry functions -> retain one implementation and scheduler', () => {
-  for (const name of [
-    'batch', 'derived', 'focus', 'createStoreFamily', 'memoizeSelector',
-    'trackedDerived', 'withLifecycle',
-  ] as const) {
-    expect(state[name]).toBe(registry[name]);
+  expect(state.Store).toBe(registry.Store);
+  expect(state.batch).toBe(registry.batch);
+  for (const name of ['derived', 'createStoreFamily', 'withLifecycle'] as const) {
+    expect(state[name]).toBe(registryUtils[name]);
   }
 });
 
 test('registry composition: focused batched writes through history -> settles derived output while retaining each commit', () => {
   const parent = pipe.use(history()).create({ count: 1, label: 'keep' });
-  const count = state.focus(parent, value => value.count, (value, count) => ({ ...value, count }));
+  const count = state.derived(parent, value => value.count, (value, count) => ({ ...value, count }));
   const doubled = state.derived(count, value => value * 2);
   const combined = state.derived([count, doubled] as const, values => values);
   const seen: Array<readonly [number, number]> = [];
-  const stop = combined.subscribeSelector(value => value, value => seen.push(value));
+  const stop = combined.subscribe(value => value, value => seen.push(value));
   try {
     state.batch(() => {
       count.update(value => value + 1);

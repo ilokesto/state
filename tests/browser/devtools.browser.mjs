@@ -16,7 +16,7 @@ before(async () => {
     const pathname = new URL(request.url, 'http://localhost').pathname;
     if (pathname === '/') {
       response.writeHead(200, { 'content-type': 'text/html' }).end(
-        '<!doctype html><script type="importmap">{"imports":{"@ilokesto/store":"/store/dist/index.js"}}</script>',
+        '<!doctype html><script type="importmap">{"imports":{"@ilokesto/store":"/store/dist/index.js","@ilokesto/store/utils":"/store/dist/utils/index.js"}}</script>',
       );
       return;
     }

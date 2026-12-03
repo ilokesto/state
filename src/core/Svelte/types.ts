@@ -1,11 +1,11 @@
-import type { EqualityFn, StoreApi } from '@ilokesto/store';
+import type { EqualityFn } from '@ilokesto/store';
 import type { Readable, Writable } from 'svelte/store';
 
 import type { ReducerAction } from '../../types/ReduceFn.js';
 import type { ReadonlySnapshot } from '../shared/readonlySnapshot.js';
 
 export type Selector<T, S> = (state: ReadonlySnapshot<T>) => S;
-export type SetStateAction<T> = Parameters<StoreApi<T>['setState']>[0];
+export type SetStateAction<T> = import('@ilokesto/store').SetStateAction<T>;
 export type StateWriter<T> = (nextState: SetStateAction<T>) => void;
 export type ActionWriter<Action> = (action: Action) => void;
 

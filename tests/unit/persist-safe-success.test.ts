@@ -98,7 +98,7 @@ test('Given safe current hydration, when the Store later changes, then only the 
     await store.persist.flush();
 
     // When
-    store.setState({ count: 9 });
+    store.set({ count: 9 });
     await store.persist.flush();
 
     // Then

@@ -1,7 +1,9 @@
-import type { EqualityFn, ReadableStore, StoreApi } from '@ilokesto/store';
+import type { EqualityFn } from '@ilokesto/store';
+import type { ReadableStore, StoreApi } from '../../types/StoreApi.js';
 import { createSignal, getOwner, onCleanup } from 'solid-js';
 
 import type { ReducerAction } from '../../types/ReduceFn.js';
+import { createStateWriter } from '../shared/createStateWriter.js';
 import { createDispatch } from '../shared/createDispatch.js';
 import { identity } from '../shared/identity.js';
 import { createSnapshotReader, readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
@@ -19,12 +21,12 @@ function createSelection<T, S>(store: ReadableStore<T>, selector: Selector<T, S>
     selector(readonlySnapshot(store.getState())),
     { equals: Object.is },
   );
-  const unsubscribe = store.subscribeSelector(
+  const unsubscribe = store.subscribe(
     (state) => selector(readonlySnapshot(state)),
     (nextSelection) => {
       setSelection(() => nextSelection);
     },
-    equality,
+    { equalityFn: equality },
   );
   onCleanup(unsubscribe);
 
@@ -42,7 +44,7 @@ function createSelection<T, S>(store: ReadableStore<T>, selector: Selector<T, S>
  * @param {boolean} isReduce - Whether factory results expose dispatch instead of setState.
  * @param {(action: Action) => void} [dispatch] - Reducer dispatcher; defaults to a dispatcher created from the store.
  * @returns {(<S = T>(selector?: Selector<T, S>, equality?: EqualityFn<S>) => { readonly state: import('solid-js').Accessor<S>; readonly dispatch: (action: Action) => void; readonly setState?: undefined } | { readonly state: import('solid-js').Accessor<S>; readonly setState: (nextState: import('@ilokesto/store').SetStateAction<T>) => void; readonly dispatch?: undefined }) & { writeOnly: () => ((action: Action) => void) | ((nextState: import('@ilokesto/store').SetStateAction<T>) => void); readOnly: <S = T>(selector?: Selector<T, S>) => S }} Accessor factory with nonreactive read and write helpers.
- * - writeOnly `() => ((action: Action) => void) | ((nextState: import('@ilokesto/store').SetStateAction<T>) => void)` - Returns dispatch in reducer mode, or the store's bound setState otherwise.
+ * - writeOnly `() => ((action: Action) => void) | ((nextState: import('@ilokesto/store').SetStateAction<T>) => void)` - Returns dispatch in reducer mode, or the adapter writer otherwise.
  * - readOnly `<S = T>(selector?: Selector<T, S>) => S` - Synchronously selects from the current readonly snapshot without subscribing.
  * @example
  * ```ts
@@ -63,7 +65,7 @@ function createSelection<T, S>(store: ReadableStore<T>, selector: Selector<T, S>
  * ```
  */
 export function createUseAccessor<T, Action extends ReducerAction>(store: StoreApi<T>, isReduce: boolean, dispatch = createDispatch<T, Action>(store)) {
-  const write = store.setState.bind(store);
+  const write = createStateWriter(store);
 
   return Object.assign(
     <S = T>(selector?: Selector<T, S>, equality?: EqualityFn<S>) => {

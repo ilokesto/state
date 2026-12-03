@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { Store, type StoreApi } from '@ilokesto/store';
+import { Store } from '@ilokesto/store';
+import type { StoreApi } from '../../src/index';
 import * as state from '../../src/index';
 import * as react from '../../src/core/React';
 import * as svelte from '../../src/core/Svelte';
@@ -8,7 +9,7 @@ import { compileTypeFiles } from '../fixtures/helpers/compileTypeFiles';
 import { fileURLToPath } from 'node:url';
 
 test('Given vanilla state, when bound to two frameworks, then both share the same store', () => {
-  const store = state.createStore({ count: 0 });
+  const store = new state.Store({ count: 0 });
   const reactState = react.bind(store);
   const svelteState = svelte.bind(store);
   const received: number[] = [];
@@ -27,20 +28,16 @@ test('Given a structural store, when explicitly bound, then no instanceof recogn
   const external: StoreApi<number> = {
     getState: () => owned.getState(),
     getInitialState: () => owned.getInitialState(),
-    subscribe: (listener) => owned.subscribe(listener),
-    subscribeSelector: (selector, listener, equality) => owned.subscribeSelector(selector, listener, equality),
-    setState: (value) => owned.setState(value),
+    subscribe: owned.subscribe.bind(owned),
     set: (value) => owned.set(value),
     update: (updater) => owned.update(updater),
-    pushMiddleware: (middleware) => owned.pushMiddleware(middleware),
-    unshiftMiddleware: (middleware) => owned.unshiftMiddleware(middleware),
   };
   const adapter = svelte.bind(external);
 
   adapter.update((value) => value + 1);
 
   expect(owned.getState()).toBe(1);
-  expect(state.createStore(external).getState()).toBe(external);
+  expect(new state.Store(external).getState()).toBe(external);
 });
 
 test('Given a reducer handle, when shared across bindings, then actions reduce once with scoped metadata', () => {
@@ -54,10 +51,10 @@ test('Given a reducer handle, when shared across bindings, then actions reduce o
   const a = react.bindReducer(handle);
   const b = svelte.bindReducer(handle);
   const metadata: Array<string | undefined> = [];
-  handle.store.pushMiddleware((value, next) => {
+  handle.store.addMiddleware((value, next) => {
     metadata.push(getStoreActionMetadata(handle.store)?.type);
     next(value);
-  });
+  }, { position: 'append' });
 
   a.writeOnly()({ type: 'add', amount: 2 });
 
@@ -74,7 +71,7 @@ test('Given function-valued state, when Svelte set replaces it, then the functio
   let calls = 0;
   const original = () => 1;
   const replacement = () => { calls += 1; return 2; };
-  const store = state.createStore(original);
+  const store = new state.Store(original);
   const adapter = svelte.bind(store);
 
   adapter.set(replacement);

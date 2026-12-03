@@ -1,4 +1,5 @@
-import type { EqualityFn, ReadableStore, Selector, Unsubscribe } from '@ilokesto/store';
+import type { EqualityFn, Selector, Unsubscribe } from '@ilokesto/store';
+import type { ReadableStore } from '../types/StoreApi.js';
 import { listenActions } from './listenActions.js';
 import type { EffectCallback, EffectOptions } from './listenActions.js';
 
@@ -45,10 +46,10 @@ export function createEffect<T, Selection>(
 ): Unsubscribe {
   return listenActions({
     subscribe(listener) {
-      const unsubscribe = store.subscribeSelector(
+      const unsubscribe = store.subscribe(
         selector,
         (selection) => listener(selection),
-        options.equalityFn,
+        { equalityFn: options.equalityFn },
       );
       try {
         if (options.fireImmediately !== false) {

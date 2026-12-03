@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { Listener, Selector, SelectorListener, SubscribeOptions } from '@ilokesto/store';
 
 import { create, bind, bindReadonly } from '../../../src/core/Svelte';
 import { readableSource, selectNestedCount, equalNestedCount } from '../../fixtures/selector-subscriptions/readableSource';
@@ -19,7 +20,7 @@ describe('Svelte selector subscriptions', () => {
     const unsubscribe = counter.select((state) => state.count).subscribe((value) => {
       values.push(value);
       if (values.length === 1) {
-        store.setState((state) => ({ ...state, count: 2 }));
+        store.update((state) => ({ ...state, count: 2 }));
       }
     });
 
@@ -39,7 +40,7 @@ describe('Svelte selector subscriptions', () => {
     const unsubscribe = counter.subscribe((state) => {
       values.push(state.count);
       if (values.length === 1) {
-        store.setState((currentState) => ({ ...currentState, count: 2 }));
+        store.update((currentState) => ({ ...currentState, count: 2 }));
       }
     });
 
@@ -62,14 +63,14 @@ describe('Svelte selector subscriptions', () => {
     expect(store.activeSelectorSubscriptions).toBe(1);
 
     // When
-    store.setState((state) => ({ ...state, label: 'unrelated' }));
+    store.update((state) => ({ ...state, label: 'unrelated' }));
 
     // Then
     expect(store.selectorNotifications).toBe(0);
     expect(values).toEqual([1]);
 
     // When
-    store.setState((state) => ({ ...state, count: 2 }));
+    store.update((state) => ({ ...state, count: 2 }));
 
     // Then
     expect(store.selectorNotifications).toBe(1);
@@ -77,7 +78,7 @@ describe('Svelte selector subscriptions', () => {
 
     // When
     unsubscribe();
-    store.setState((state) => ({ ...state, count: 3 }));
+    store.update((state) => ({ ...state, count: 3 }));
 
     // Then
     expect(store.activeSelectorSubscriptions).toBe(0);
@@ -136,7 +137,7 @@ for (const readonly of [false, true]) {
 
       expect(thrown).toBe(failure);
       expect(store.activeSelectorSubscriptions).toBe(0);
-      expect(() => store.setState({ ...initialState, count: 2 })).not.toThrow();
+      expect(() => store.set({ ...initialState, count: 2 })).not.toThrow();
       expect(calls).toBe(1);
       expect(store.selectorNotifications).toBe(0);
     });
@@ -145,9 +146,9 @@ for (const readonly of [false, true]) {
       const store = new TrackingStore(initialState);
       const failure = { reason: 'initial subscriber failed' };
       const cleanupFailure = { reason: 'cleanup failed' };
-      const subscribeSelector = store.subscribeSelector.bind(store);
-      store.subscribeSelector = (selector, listener, equality) => {
-        const stop = subscribeSelector(selector, listener, equality);
+      const subscribe = store.subscribe.bind(store);
+      store.subscribe = <S>(...args: [Listener] | [Selector<typeof initialState, S>, SelectorListener<S>, SubscribeOptions<S>?]) => {
+        const stop = args.length === 1 ? subscribe(args[0]) : subscribe(...args);
         return () => {
           stop();
           throw cleanupFailure;
@@ -169,7 +170,7 @@ for (const readonly of [false, true]) {
 
       expect(thrown).toBe(failure);
       expect(store.activeSelectorSubscriptions).toBe(0);
-      expect(() => store.setState({ ...initialState, count: 2 })).not.toThrow();
+      expect(() => store.set({ ...initialState, count: 2 })).not.toThrow();
       expect(calls).toBe(1);
     });
 
@@ -181,13 +182,13 @@ for (const readonly of [false, true]) {
 
       const unsubscribe = readable.subscribe(value => {
         values.push(typeof value === 'number' ? value : value.count);
-        if (values.length === 1) store.setState({ ...initialState, count: 2 });
+        if (values.length === 1) store.set({ ...initialState, count: 2 });
       });
 
       expect(values).toEqual([1, 2]);
       expect(store.activeSelectorSubscriptions).toBe(1);
       unsubscribe();
-      store.setState({ ...initialState, count: 3 });
+      store.set({ ...initialState, count: 3 });
       expect(values).toEqual([1, 2]);
       expect(store.activeSelectorSubscriptions).toBe(0);
     });
@@ -201,7 +202,7 @@ for (const readonly of [false, true]) {
     const unsubscribe = selected.subscribe(value => values.push(value));
     const before = values.at(-1)!;
 
-    backing.setState(state => ({ ...state, label: 'unrelated' }));
+    backing.update(state => ({ ...state, label: 'unrelated' }));
 
     expect(backing.selectorNotifications).toBe(0);
     expect(values.at(-1)!).toBe(before);
@@ -210,12 +211,12 @@ for (const readonly of [false, true]) {
       expect('setState' in selected).toBe(false);
       expect('dispatch' in selected).toBe(false);
     }
-    backing.setState(state => ({ ...state, count: 2 }));
+    backing.update(state => ({ ...state, count: 2 }));
     expect(backing.selectorNotifications).toBe(1);
     expect(values.at(-1)!).toEqual({ nested: { count: 2 } });
     unsubscribe();
     expect(backing.activeSelectorSubscriptions).toBe(0);
-    backing.setState(state => ({ ...state, count: 3 }));
+    backing.update(state => ({ ...state, count: 3 }));
     expect(backing.selectorNotifications).toBe(1);
     expect(adapter.readOnly(state => state.count)).toBe(3);
   });

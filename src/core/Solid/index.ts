@@ -1,4 +1,5 @@
-import type { Store, StoreApi, ReadableStore } from '@ilokesto/store';
+import type { Store } from '@ilokesto/store';
+import type { StoreApi, ReadableStore } from '../../types/StoreApi.js';
 import type { ReducerState } from '../../lib/createReducer.js';
 
 import type { ReduceFn, ReducerAction } from '../../types/ReduceFn.js';
@@ -113,7 +114,7 @@ export function create<T, Action extends ReducerAction>(
  * @example
  * ```ts
  * import { createRoot } from 'solid-js';
- * import type { StoreApi } from '@ilokesto/store';
+ * import type { StoreApi } from '@ilokesto/state';
  *
  * function observeCount(store: StoreApi<number>) {
  *   const useCount = bind(store);
@@ -170,7 +171,7 @@ export function bindReducer<T, Action extends ReducerAction>(state: ReducerState
  * @example
  * ```ts
  * import { createRoot } from 'solid-js';
- * import type { ReadableStore } from '@ilokesto/store';
+ * import type { ReadableStore } from '@ilokesto/state';
  *
  * function observeTemperature(store: ReadableStore<number>) {
  *   const useTemperature = bindReadonly(store);

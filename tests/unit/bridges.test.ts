@@ -34,7 +34,7 @@ test('query bridge: shared borrowed observer -> selectors update and disposal le
   const first = createQueryBridge(observer);
   const second = createQueryBridge(observer);
   const selected: Array<[number | undefined, number | undefined]> = [];
-  first.store.subscribeSelector((result) => result.data, (next, previous) => selected.push([next, previous]));
+  first.store.subscribe((result) => result.data, (next, previous) => selected.push([next, previous]));
   client.setQueryData(['counter'], 2);
   const frozen = first.store.getState();
   first.dispose();

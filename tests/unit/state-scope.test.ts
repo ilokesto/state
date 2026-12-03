@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
-import { createScope, createStore, dispose } from '../../src';
+import { createScope, Store, dispose } from '../../src';
 import { registerStoreCleanup } from '../../src/lib/storeCleanup';
 
 test('scope.dispose: owned and borrowed stores -> only owned middleware is released once', () => {
   const owner = createScope();
   const consumer = createScope();
   const calls: string[] = [];
-  const store = owner.create(() => createStore({ count: 1 }));
+  const store = owner.create(() => new Store({ count: 1 }));
   registerStoreCleanup(store, () => calls.push('owned'));
   const borrowed = consumer.borrow(store);
   consumer.dispose();
@@ -23,7 +23,7 @@ test('scope.dispose: throwing cleanups -> reverse acquisition order and all fail
   const scope = createScope();
   const calls: number[] = [];
   for (const count of [1, 2, 3]) {
-    const store = scope.create(() => createStore({ count }));
+    const store = scope.create(() => new Store({ count }));
     registerStoreCleanup(store, () => {
       calls.push(count);
       if (count !== 2) throw count;
@@ -43,7 +43,7 @@ test('scope.dispose: throwing cleanups -> reverse acquisition order and all fail
 test('scope.create: duplicate and conflicting ownership -> no double disposal or ownership theft', () => {
   const owner = createScope();
   const other = createScope();
-  const store = owner.create(() => createStore(1));
+  const store = owner.create(() => new Store(1));
   let disposed = 0;
   registerStoreCleanup(store, () => disposed++);
 
@@ -58,7 +58,7 @@ test('scope.create: duplicate and conflicting ownership -> no double disposal or
 
 test('scope.create: closed scope -> factory is not called and borrowing is rejected', () => {
   const scope = createScope();
-  const store = createStore(1);
+  const store = new Store(1);
   scope.dispose();
   let calls = 0;
 
@@ -73,7 +73,7 @@ test('scope.create: scope closes during factory -> returned store is cleaned up'
   let cleaned = false;
 
   expect(() => scope.create(() => {
-    const store = createStore(1);
+    const store = new Store(1);
     registerStoreCleanup(store, () => { cleaned = true; });
     scope.dispose();
     return store;
@@ -84,7 +84,7 @@ test('scope.create: scope closes during factory -> returned store is cleaned up'
 
 test('scope.create: factory throws -> existing ownership remains usable', () => {
   const scope = createScope();
-  const owned = scope.create(() => createStore(1));
+  const owned = scope.create(() => new Store(1));
   let cleaned = false;
   registerStoreCleanup(owned, () => { cleaned = true; });
 
@@ -97,7 +97,7 @@ test('scope.create: factory throws -> existing ownership remains usable', () => 
 
 test('scope.dispose: consumer subscriptions -> lifecycle remains the consumer responsibility', () => {
   const scope = createScope();
-  const store = scope.create(() => createStore(1));
+  const store = scope.create(() => new Store(1));
   let notifications = 0;
   const unsubscribe = store.subscribe(() => notifications++);
 

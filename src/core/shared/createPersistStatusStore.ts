@@ -1,4 +1,5 @@
-import { Store, type ReadableStore } from '@ilokesto/store';
+import { Store, type Listener, type Selector, type SelectorListener, type SubscribeOptions } from '@ilokesto/store';
+import type { ReadableStore } from '../../types/StoreApi.js';
 import type { PersistControls, PersistStatus } from '../../middleware/persist/Persist.js';
 
 /**
@@ -42,11 +43,15 @@ export function createPersistStatusStore(
     };
   }
 
+  function subscribeSelection(listener: Listener): () => void;
+  function subscribeSelection<S>(selector: Selector<PersistStatus, S>, listener: SelectorListener<S>, options?: SubscribeOptions<S>): () => void;
+  function subscribeSelection<S>(...args: [Listener] | [Selector<PersistStatus, S>, SelectorListener<S>, SubscribeOptions<S>?]): () => void {
+    return subscribe(store => args.length === 1 ? store.subscribe(args[0]) : store.subscribe(...args));
+  }
+
   return {
     getState: () => persist.getStatus(),
     getInitialState: () => initialStatus,
-    subscribe: listener => subscribe(store => store.subscribe(listener)),
-    subscribeSelector: (selector, listener, equality) =>
-      subscribe(store => store.subscribeSelector(selector, listener, equality)),
+    subscribe: subscribeSelection,
   };
 }

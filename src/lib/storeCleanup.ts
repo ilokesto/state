@@ -1,4 +1,4 @@
-import type { StoreApi } from '@ilokesto/store';
+import type { StoreApi } from '../types/StoreApi.js';
 
 type Cleanup = () => void;
 

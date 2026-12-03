@@ -24,7 +24,7 @@ describe('Solid selector subscriptions', () => {
     });
 
     // When
-    store.setState(0);
+    store.set(0);
 
     // Then
     expect(Object.is(selectedNumber(), 0)).toBe(true);
@@ -49,13 +49,13 @@ describe('Solid selector subscriptions', () => {
     expect(store.activeSelectorSubscriptions).toBe(1);
 
     // When
-    store.setState((state) => ({ ...state, label: 'unrelated' }));
+    store.update((state) => ({ ...state, label: 'unrelated' }));
 
     // Then
     expect(store.selectorNotifications).toBe(0);
 
     // When
-    store.setState((state) => ({ ...state, count: 2 }));
+    store.update((state) => ({ ...state, count: 2 }));
 
     // Then
     expect(store.selectorNotifications).toBe(1);
@@ -63,7 +63,7 @@ describe('Solid selector subscriptions', () => {
 
     // When
     dispose();
-    store.setState((state) => ({ ...state, count: 3 }));
+    store.update((state) => ({ ...state, count: 3 }));
 
     // Then
     expect(store.activeSelectorSubscriptions).toBe(0);
@@ -114,7 +114,7 @@ for (const readonly of [false, true]) {
     });
     const before = selected.state();
 
-    backing.setState(state => ({ ...state, label: 'unrelated' }));
+    backing.update(state => ({ ...state, label: 'unrelated' }));
 
     expect(backing.selectorNotifications).toBe(0);
     expect(selected.state()).toBe(before);
@@ -123,12 +123,12 @@ for (const readonly of [false, true]) {
       expect('setState' in selected).toBe(false);
       expect('dispatch' in selected).toBe(false);
     }
-    backing.setState(state => ({ ...state, count: 2 }));
+    backing.update(state => ({ ...state, count: 2 }));
     expect(backing.selectorNotifications).toBe(1);
     expect(selected.state()).toEqual({ nested: { count: 2 } });
     dispose();
     expect(backing.activeSelectorSubscriptions).toBe(0);
-    backing.setState(state => ({ ...state, count: 3 }));
+    backing.update(state => ({ ...state, count: 3 }));
     expect(backing.selectorNotifications).toBe(1);
     expect(adapter.readOnly(state => state.count)).toBe(3);
   });

@@ -45,7 +45,7 @@ const createCounter = () => pipe
 const first = createCounter();
 assert.equal(instancesCreated, 0);
 await first.persist.rehydrate();
-first.setState({ count: 3 });
+first.set({ count: 3 });
 await first.persist.flush();
 assert.deepEqual(records.get('counter'), { state: { count: 3 }, version: 0 });
 
@@ -53,13 +53,13 @@ const second = createCounter();
 await second.persist.rehydrate();
 assert.equal(second.getState().count, 3);
 dispose(first);
-second.setState({ count: 4 });
+second.set({ count: 4 });
 await second.persist.flush();
 assert.equal(records.get('counter').state.count, 4);
 dispose(second);
 
 const keepCurrent = createCounter();
-keepCurrent.setState({ count: 7 });
+keepCurrent.set({ count: 7 });
 await assert.rejects(keepCurrent.persist.rehydrate(), error =>
   error instanceof PersistError && error.code === 'CONFLICT');
 assert.equal(keepCurrent.getState().count, 7);
@@ -70,7 +70,7 @@ assert.equal(records.get('counter').state.count, 7);
 dispose(keepCurrent);
 
 const useStored = createCounter();
-useStored.setState({ count: 9 });
+useStored.set({ count: 9 });
 await useStored.persist.rehydrate({ conflict: 'use-stored' });
 assert.equal(useStored.getState().count, 7);
 await useStored.persist.clearStorage();

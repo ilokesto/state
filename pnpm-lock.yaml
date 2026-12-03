@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@ilokesto/store':
-        specifier: ^2.1.0
-        version: 2.1.0
+        specifier: ^3.0.0
+        version: 3.0.0
     devDependencies:
       '@angular/core':
         specifier: ^21.2.8
@@ -392,8 +392,8 @@ packages:
   '@changesets/write@0.4.0':
     resolution: {integrity: sha512-CdTLvIOPiCNuH71pyDu3rA+Q0n65cmAbXnwWH84rKGiFumFzkmHNT8KHTMEchcxN+Kl8I54xGUhJ7l3E7X396Q==}
 
-  '@ilokesto/store@2.1.0':
-    resolution: {integrity: sha512-nnGPGmf1ImbcolPM43DlQZzYtF9bABmU3znhcoyUGK8Qd/YOfr7Rz6Hx2D6En22v/4smpn0zmaWpGbjxVpE3/g==}
+  '@ilokesto/store@3.0.0':
+    resolution: {integrity: sha512-K9e1kw4hdY8M07f7obpnCzz/65kcHKW4rOApgsm2o1podOddDdr9JonNkKcyugB3zYHW/k902Nn8m90OFB/Z9w==}
     engines: {node: '>=24.22.1'}
 
   '@inquirer/external-editor@1.0.3':
@@ -1127,7 +1127,7 @@ snapshots:
       human-id: 4.2.2
       prettier: 2.8.8
 
-  '@ilokesto/store@2.1.0': {}
+  '@ilokesto/store@3.0.0': {}
 
   '@inquirer/external-editor@1.0.3(@types/node@22.20.5)':
     dependencies:

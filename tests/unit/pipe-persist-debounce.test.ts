@@ -115,7 +115,7 @@ test('Given debounce before persist, when an update commits after the debounce w
     await store.persist.flush();
 
       // When
-      store.setState({ count: 1 });
+      store.set({ count: 1 });
     await store.persist.flush();
       callBunFakeTimer('advanceTimersByTime', [25]);
       await store.persist.flush();

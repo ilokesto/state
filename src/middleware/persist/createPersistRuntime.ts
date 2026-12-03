@@ -209,7 +209,7 @@ export function createPersistRuntime<State, Persisted>(
       if (restored !== null) {
         resetRestoreBaseline(store);
         try {
-          store.replaceState(restored.state, restoreSource);
+          store.set(restored.state, { bypassMiddleware: true, source: restoreSource });
         } catch (cause) {
           notificationError = new PersistError('notify', 'NOTIFICATION', 'Sync notification failed', cause);
         }
@@ -273,9 +273,9 @@ export function createPersistRuntime<State, Persisted>(
       writer.discard();
       resetRestoreBaseline(store);
       try {
-        store.replaceState(restored.state, restoreSource);
+        store.set(restored.state, { bypassMiddleware: true, source: restoreSource });
       } catch (cause) {
-        // replaceState only throws after committing and draining notifications.
+        // Direct set only throws after committing and draining notifications.
         notificationError = new PersistError('notify', 'NOTIFICATION', 'Restoration notification failed', cause);
       }
       // Reentrant user commits take priority over a migration rewrite.

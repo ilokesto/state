@@ -1,4 +1,4 @@
-import type { ReadableStore, StoreApi } from '@ilokesto/store';
+import type { ReadableStore, StoreApi } from '../types/StoreApi.js';
 import { dispose } from './storeCleanup.js';
 
 /** An explicit owner. Framework subscriptions keep their own lifecycle. */

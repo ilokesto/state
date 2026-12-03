@@ -1,4 +1,4 @@
-import type { StoreApi } from '@ilokesto/store';
+import type { StoreApi } from '../../types/StoreApi.js';
 
 import { dispatchStoreAction } from '../../lib/actionMetadata.js';
 import type { ReducerAction } from '../../types/ReduceFn.js';

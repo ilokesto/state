@@ -1,4 +1,4 @@
-import { createStore } from '@ilokesto/state';
+import { Store } from '@ilokesto/state';
 import { memoryStorage } from '@ilokesto/state/middleware';
 import type { PersistStorageFactory } from '@ilokesto/state/middleware';
 import { createStoreTestHarness, memoryStorage as utilityMemoryStorage } from '@ilokesto/state/utils';
@@ -8,7 +8,7 @@ type Expect<Condition extends true> = Condition;
 type Equal<Left, Right> =
   (<T>() => T extends Left ? 1 : 2) extends (<T>() => T extends Right ? 1 : 2) ? true : false;
 
-const store = createStore({ count: 0 });
+const store = new Store({ count: 0 });
 const harness = createStoreTestHarness(store);
 const factory: PersistStorageFactory = memoryStorage([['counter', { state: 2, version: 0 }]]);
 const utilityFactory: typeof memoryStorage = utilityMemoryStorage;

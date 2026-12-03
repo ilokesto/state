@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createScope, createStateFactory, createStore } from '../../src';
+import { createScope, createStateFactory, Store } from '../../src';
 import { persist } from '../../src/middleware';
 import { pipe } from '../../src/utils/pipe';
 import { AsyncMemoryStorage, decodeCounter, deferred } from '../fixtures/helpers/persistStorage';
@@ -67,7 +67,7 @@ test('state factory.hydrate: domain rejection -> no store is constructed', () =>
   let constructions = 0;
   const configured = createStateFactory({
     decode,
-    create(initial) { constructions++; return createStore(initial); },
+    create(initial) { constructions++; return new Store(initial); },
   });
 
   expect(() => configured.hydrate('{"version":1,"state":{"count":"1","label":"bad"}}')).toThrow('Invalid counter');
@@ -150,7 +150,7 @@ test('state factory.hydrate: decoder changes canonical data -> fails before cons
       const state = decode(input);
       return { ...state, count: state.count + 1 };
     },
-    create(initial) { constructions++; return createStore(initial); },
+    create(initial) { constructions++; return new Store(initial); },
   });
   const server = configured.create({ count: 1, label: 'server' });
 
@@ -166,7 +166,7 @@ test('state factory.hydrate: valid data altered within the domain -> accepts val
 });
 
 test('state factory.create: singleton factory -> refuses reuse across requests', () => {
-  const singleton = createStore({ count: 1, label: 'shared' });
+  const singleton = new Store({ count: 1, label: 'shared' });
   const configured = createStateFactory({ decode, create: () => singleton });
   configured.create({ count: 1, label: 'shared' });
 

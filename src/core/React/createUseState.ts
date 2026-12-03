@@ -1,6 +1,8 @@
-import type { EqualityFn, ReadableStore, StoreApi } from '@ilokesto/store';
+import type { EqualityFn } from '@ilokesto/store';
+import type { ReadableStore, StoreApi } from '../../types/StoreApi.js';
 import { useMemo, useSyncExternalStore } from 'react';
 
+import { createStateWriter } from '../shared/createStateWriter.js';
 import { createDispatch } from '../shared/createDispatch.js';
 import type { ReducerAction } from '../../types/ReduceFn.js';
 import { identity } from '../shared/identity.js';
@@ -39,10 +41,10 @@ function useStoreSelection<T, S>(
 ) {
   const subscribe = useMemo(
     () => (listener: () => void) =>
-      store.subscribeSelector(
+      store.subscribe(
         (state) => selector(readonlySnapshot(state)),
         listener,
-        equality,
+        { equalityFn: equality },
       ),
     [store, selector, equality],
   );
@@ -97,7 +99,7 @@ export function createUseState<T, Action extends ReducerAction>(
   isReduce: boolean,
   dispatch = createDispatch<T, Action>(store),
 ): UseState<T> | UseReducer<T, Action> {
-  const write = store.setState.bind(store);
+  const write = createStateWriter(store);
 
   const readOnly = createSnapshotReader(store);
 

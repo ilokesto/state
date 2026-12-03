@@ -1,5 +1,5 @@
-import { createStore } from '@ilokesto/store';
-import type { ReadableStore } from '@ilokesto/store';
+import { Store } from '@ilokesto/store';
+import type { ReadableStore } from '../types/StoreApi.js';
 
 /** Observable state of the latest resource execution. */
 export type ResourceState<T> =
@@ -120,7 +120,7 @@ export type Resource<Input, Output> = {
 export function createResource<Input = void, Output = unknown>(
   task: ResourceTask<Input, Output>,
 ): Resource<Input, Output> {
-  const store = createStore<ResourceState<Output>>({ status: 'idle' });
+  const store = new Store<ResourceState<Output>>({ status: 'idle' });
   type Execution = {
     /** Controls the cancellation signal passed to this execution's task. */
     readonly controller: AbortController;
@@ -172,9 +172,7 @@ export function createResource<Input = void, Output = unknown>(
     store: {
       getState: () => store.getState(),
       getInitialState: () => store.getInitialState(),
-      subscribe: (listener) => store.subscribe(listener),
-      subscribeSelector: (selector, listener, equalityFn) =>
-        store.subscribeSelector(selector, listener, equalityFn),
+      subscribe: store.subscribe.bind(store),
     },
     run(input, options = {}) {
       if (disposed || options.signal?.aborted) {

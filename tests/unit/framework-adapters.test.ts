@@ -173,7 +173,7 @@ describe('framework create() lifecycle-free contracts', () => {
         const externalReplacement: CounterState = { count: 7, label: 'external' };
 
         // When
-        store.setState(externalReplacement);
+        store.set(externalReplacement);
 
         // Then
         expect(adapter.readOnly()).toBe(externalReplacement);

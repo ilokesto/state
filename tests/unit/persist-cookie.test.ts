@@ -26,7 +26,7 @@ test('Given JSON containing an equals sign, when cookie persistence writes and r
     await writer.persist.flush();
 
     // When
-    writer.setState(persistedState);
+    writer.set(persistedState);
     await writer.persist.flush();
     const reader = pipe
       .use(persist({ key: storageKey, storage: cookieStorage(), decode: decodeToken }))
@@ -52,7 +52,7 @@ test('Given cookie-delimiter-sensitive state, when cookie persistence writes it,
     await writer.persist.flush();
 
     // When
-    writer.setState(persistedState);
+    writer.set(persistedState);
     await writer.persist.flush();
     const reader = pipe
       .use(persist({ key: storageKey, storage: cookieStorage(), decode: decodeToken }))

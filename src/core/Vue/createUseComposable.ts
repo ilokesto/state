@@ -1,7 +1,9 @@
-import type { EqualityFn, ReadableStore, StoreApi } from '@ilokesto/store';
+import type { EqualityFn } from '@ilokesto/store';
+import type { ReadableStore, StoreApi } from '../../types/StoreApi.js';
 import { computed, getCurrentScope, onScopeDispose, shallowRef } from 'vue';
 
 import type { ReducerAction } from '../../types/ReduceFn.js';
+import { createStateWriter } from '../shared/createStateWriter.js';
 import { createDispatch } from '../shared/createDispatch.js';
 import { identity } from '../shared/identity.js';
 import { createSnapshotReader, readonlySnapshot, type ReadonlySnapshot } from '../shared/readonlySnapshot.js';
@@ -17,12 +19,12 @@ function createSelection<T, S>(store: ReadableStore<T>, selector: Selector<T, S>
 
   const snapshot = shallowRef(selector(readonlySnapshot(store.getState())));
 
-  const unsubscribe = store.subscribeSelector(
+  const unsubscribe = store.subscribe(
     (state) => selector(readonlySnapshot(state)),
     (nextSelection) => {
       snapshot.value = nextSelection as typeof snapshot.value;
     },
-    equality,
+    { equalityFn: equality },
   );
 
   onScopeDispose(unsubscribe);
@@ -35,14 +37,14 @@ function createSelection<T, S>(store: ReadableStore<T>, selector: Selector<T, S>
  * snapshot of the store. Calling the composable requires setup() or an active
  * effectScope(); its subscription is removed when that scope is disposed.
  * Selection equality defaults to shallow comparison. Reducer mode exposes
- * dispatch; otherwise the result exposes the store's bound setState method.
+ * dispatch; otherwise the result exposes the adapter writer.
  * The attached readOnly and writeOnly helpers do not require a Vue scope.
  * @param {StoreApi<T>} store - Store to observe and update.
  * @param {boolean} isReduce - Whether to expose dispatch instead of setState.
  * @param {(action: Action) => void} [dispatch] - Reducer-mode dispatcher;
  * defaults to createDispatch(store).
  * @returns {(<S = T>(selector?: Selector<T, S>, equality?: EqualityFn<S>) => { readonly state: import('vue').ComputedRef<S>; readonly dispatch: (action: Action) => void; readonly setState?: undefined } | { readonly state: import('vue').ComputedRef<S>; readonly setState: (nextState: import('@ilokesto/store').SetStateAction<T>) => void; readonly dispatch?: undefined }) & { writeOnly: () => ((action: Action) => void) | ((nextState: import('@ilokesto/store').SetStateAction<T>) => void); readOnly: <S = T>(selector?: Selector<T, S>) => S }} Callable composable returning a computed selection and the mode-specific writer.
- * - writeOnly `() => ((action: Action) => void) | ((nextState: import('@ilokesto/store').SetStateAction<T>) => void)` - Returns dispatch in reducer mode or the bound setState method otherwise, without subscribing.
+ * - writeOnly `() => ((action: Action) => void) | ((nextState: import('@ilokesto/store').SetStateAction<T>) => void)` - Returns dispatch in reducer mode or the adapter writer otherwise, without subscribing.
  * - readOnly `<S = T>(selector?: Selector<T, S>) => S` - Synchronously selects from the current readonly snapshot without subscribing; omitting the selector returns that snapshot.
  * @example
  * ```ts
@@ -61,7 +63,7 @@ function createSelection<T, S>(store: ReadableStore<T>, selector: Selector<T, S>
  * ```
  */
 export function createUseComposable<T, Action extends ReducerAction>(store: StoreApi<T>, isReduce: boolean, dispatch = createDispatch<T, Action>(store)) {
-  const write = store.setState.bind(store);
+  const write = createStateWriter(store);
 
   return Object.assign(
     <S = T>(selector?: Selector<T, S>, equality?: EqualityFn<S>) => {

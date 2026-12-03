@@ -1,4 +1,5 @@
-import type { Store, StoreApi, ReadableStore } from '@ilokesto/store';
+import type { Store } from '@ilokesto/store';
+import type { StoreApi, ReadableStore } from '../../types/StoreApi.js';
 import type { ReducerState } from '../../lib/createReducer.js';
 import type { ReduceFn, ReducerAction } from '../../types/ReduceFn.js';
 import type { UseReadonlyState, UseReducer, UseState } from './types.js';

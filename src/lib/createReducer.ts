@@ -1,4 +1,5 @@
-import type { Store, StoreApi } from '@ilokesto/store';
+import type { Store } from '@ilokesto/store';
+import type { StoreApi } from '../types/StoreApi.js';
 import type { ReduceFn, ReducerAction } from '../types/ReduceFn.js';
 import { dispatchStoreAction } from './actionMetadata.js';
 import { getStore } from './getStore.js';
@@ -62,11 +63,11 @@ export function createReducer<T, Action extends ReducerAction, Existing extends 
 export function createReducer<T, Action extends ReducerAction>(
   reducer: ReduceFn<T, Action>,
   initialState: T | Store<T>,
-): ReducerState<T, Action>;
+): ReducerState<T, Action> & { readonly store: Store<T> };
 export function createReducer<T, Action extends ReducerAction>(
   reducer: ReduceFn<T, Action>,
   initialState: T | Store<T>,
-): ReducerState<T, Action> {
+): ReducerState<T, Action> & { readonly store: Store<T> } {
   const store = getStore(initialState, reducer);
   return {
     store,

@@ -1,7 +1,7 @@
-import { createReducer, createStore } from '@ilokesto/state';
+import { createReducer, Store } from '@ilokesto/state';
 import { bind } from '@ilokesto/state/svelte';
 
-const counter = createStore({ count: 0 });
+const counter = new Store({ count: 0 });
 const counterView = bind(counter);
 const unsubscribe = counterView.select(state => state.count).subscribe(count => {
   console.log('count:', count);

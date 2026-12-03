@@ -15,14 +15,14 @@ const createRejectFirstStateWrite = (failure: Error) => {
 
   return definePipeableMiddleware(
     <State>(store: Store<State>): Store<State> => {
-      store.pushMiddleware((nextState, next) => {
+      store.addMiddleware((nextState, next) => {
         if (shouldThrow) {
           shouldThrow = false;
           throw failure;
         }
 
         next(nextState);
-      });
+      }, { position: 'append' });
       return store;
     },
     { id: '@test/reject-first-state-write' } as const,
@@ -62,7 +62,7 @@ test('Given DevTools RESET and a once-throwing downstream middleware, when RESET
 
     // When
     expect(() => connection.listener?.({ payload: { type: 'RESET' }, type: 'DISPATCH' })).toThrow(failure);
-    store.setState({ count: 2 });
+    store.set({ count: 2 });
 
     // Then
     expect(connection.sends).toEqual([
@@ -89,7 +89,7 @@ test('Given DevTools ROLLBACK and a once-throwing downstream middleware, when RO
         type: 'DISPATCH',
       }),
     ).toThrow(failure);
-    store.setState({ count: 2 });
+    store.set({ count: 2 });
 
     // Then
     expect(connection.sends).toEqual([
@@ -104,7 +104,7 @@ test('Given a synchronous listener that dispatches ROLLBACK during DevTools RESE
     const store = pipe.use(devtools('nested-dispatch-recovery')).create<CounterState>({ count: 0 });
     const connection = connections[0];
     let shouldRollback = true;
-    store.setState({ count: 1 });
+    store.set({ count: 1 });
     connection.sends.length = 0;
     store.subscribe(() => {
       if (shouldRollback) {
@@ -119,7 +119,7 @@ test('Given a synchronous listener that dispatches ROLLBACK during DevTools RESE
 
     // When
     connection.listener?.({ payload: { type: 'RESET' }, type: 'DISPATCH' });
-    store.setState({ count: 3 });
+    store.set({ count: 3 });
 
     // Then
     expect(store.getState()).toEqual({ count: 3 });

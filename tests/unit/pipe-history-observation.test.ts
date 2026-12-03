@@ -49,9 +49,9 @@ test('Given validate, history, persist, logger, and DevTools, when accepted and 
     await store.persist.flush();
 
       // When
-      store.setState({ count: 1 });
+      store.set({ count: 1 });
     await store.persist.flush();
-      store.setState({ count: -1 });
+      store.set({ count: -1 });
     await store.persist.flush();
       store.undo();
     await store.persist.flush();
