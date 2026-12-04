@@ -149,13 +149,46 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
     }
   };
 
-  registerStoreCleanup(store, () => {
+  const release: (() => void)[] = [];
+  const registerCleanup = (cleanup: () => void): void => {
+    if (isDisposed) {
+      cleanup();
+      return;
+    }
+    let active = true;
+    const unregister = registerStoreCleanup(store, () => {
+      active = false;
+      cleanup();
+    });
+    release.push(() => {
+      if (!active) return;
+      active = false;
+      unregister();
+      cleanup();
+    });
+  };
+  const rollback = (error: unknown): never => {
+    const errors = [error];
+    for (const cleanup of release) {
+      try {
+        cleanup();
+      } catch (cleanupError) {
+        errors.push(cleanupError);
+      }
+    }
+    if (errors.length > 1) {
+      throw new AggregateError(errors, 'DevTools installation and cleanup failed', { cause: error });
+    }
+    throw error;
+  };
+
+  registerCleanup(() => {
     isDisposed = true;
     contexts.clear();
   });
   initialize();
   if (isDisposed) return store;
-  registerStoreCleanup(store, store.subscribeCommit((commit) => {
+  const observeCommit = (commit: Parameters<Parameters<typeof store.subscribeCommit>[0]>[0]) => {
     const observation = contexts.observe(commit.sequence);
     if (isDisposed || commit.source === devtoolsRestoreSource || observation?.suppressed) return;
     if (commit.source === restoreSource) {
@@ -164,9 +197,9 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
     }
     if (observation && observation.action === undefined) return;
     send(observation?.action ?? `${name}:anonymous action`, commit.state);
-  }));
+  };
 
-  const unsubscribe = devTools.subscribe((message) => {
+  const observeMessage = (message: unknown) => {
     if (isDisposed) return;
     if (!isRecord(message) || typeof message.type !== 'string') {
       throw new TypeError('Invalid DevTools message');
@@ -213,14 +246,34 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
       default:
         break;
     }
-  });
-  if (unsubscribe) {
-    registerStoreCleanup(store, unsubscribe);
-  } else if (devTools.unsubscribe) {
-    registerStoreCleanup(store, () => { devTools.unsubscribe?.(); });
+  };
+
+  try {
+    registerCleanup(store.subscribeCommit(observeCommit));
+    let unsubscribe: (() => void) | undefined;
+    try {
+      unsubscribe = devTools.subscribe(observeMessage);
+    } catch (error) {
+      if (devTools.unsubscribe) {
+        try {
+          registerCleanup(() => { devTools.unsubscribe?.(); });
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], 'DevTools subscription and cleanup failed', { cause: error });
+        }
+      }
+      throw error;
+    }
+    if (unsubscribe) {
+      registerCleanup(unsubscribe);
+    } else if (devTools.unsubscribe) {
+      registerCleanup(() => { devTools.unsubscribe?.(); });
+    }
+    if (isDisposed) return store;
+  } catch (error) {
+    rollback(error);
   }
 
-  store.addMiddleware((nextState: StoreSetStateAction<T>, next) => {
+  const observeUpdate: Parameters<typeof store.addMiddleware>[0] = (nextState: StoreSetStateAction<T>, next) => {
     if (isDisposed) {
       next(nextState);
       return;
@@ -253,7 +306,12 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
       // their actual sequences only after committing; nested scopes win.
       endObservation();
     }
-  }, { position: 'append' });
+  };
+  try {
+    registerCleanup(store.addMiddleware(observeUpdate, { position: 'append' }));
+  } catch (error) {
+    rollback(error);
+  }
 
   return store;
 };
