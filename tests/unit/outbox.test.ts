@@ -496,9 +496,12 @@ test('dispose: pending hydration -> rejects restoration and never processes its 
 
   outbox.dispose();
   expect(await rejected).toMatchObject({ code: 'DISPOSED' });
+  const terminal = outbox.store.getState();
+  outbox.dispose();
   read.resolve({ state: [operation()], version: 0 });
   await read.promise;
 
+  expect(outbox.store.getState()).toBe(terminal);
   expect(storage.disposals).toBe(1);
   expect(sent).toEqual([]);
   expect(outbox.store.getState().disposed).toBe(true);
@@ -507,6 +510,41 @@ test('dispose: pending hydration -> rejects restoration and never processes its 
   expect((await outbox.flush()).status).toBe('cancelled');
   outbox.dispose();
   expect(storage.disposals).toBe(1);
+});
+
+test('dispose: pending transport and reentrant cancellation -> preserves terminal metadata and ignores late ACK', async () => {
+  const started = deferred<void>();
+  const response = deferred<OutboxResponse>();
+  let reentrant: Promise<ResourceResult<void>> | undefined;
+  const { outbox, storage } = setup({
+    transport(_record, { signal }) {
+      signal.addEventListener('abort', () => {
+        outbox.dispose();
+        reentrant = outbox.flush();
+      }, { once: true });
+      started.resolve();
+      return response.promise;
+    },
+  });
+  await outbox.rehydrate();
+  await outbox.enqueue(operation());
+  const flushing = outbox.flush();
+  await started.promise;
+
+  outbox.dispose();
+  const terminal = outbox.store.getState();
+  outbox.dispose();
+  expect(await flushing).toMatchObject({ status: 'cancelled', reason: { code: 'DISPOSED' } });
+  expect(await reentrant).toMatchObject({ status: 'cancelled', reason: { code: 'DISPOSED' } });
+  expect(terminal).toMatchObject({ disposed: true, entries: [{ id: 'one', status: 'pending', attempts: 1 }] });
+  response.resolve(ack(operation()));
+  await response.promise;
+  await Promise.resolve();
+
+  expect(outbox.store.getState()).toBe(terminal);
+  expect(storage.disposals).toBe(1);
+  expect(storage.value).toEqual({ state: [operation()], version: 0 });
+  expect(storage.writes).toHaveLength(1);
 });
 
 test('cancel: ACK waits behind a newer write -> cancellation prevents stale removal after that write', async () => {
@@ -607,12 +645,14 @@ test('dispose: ACK write already started -> settles cancellation and ignores com
   outbox.dispose();
   expect((await result).status).toBe('cancelled');
   const terminal = outbox.store.getState();
+  outbox.dispose();
   release.resolve();
   await completed.promise;
 
   expect(outbox.store.getState()).toBe(terminal);
   expect(terminal.disposed).toBe(true);
   expect(terminal.entries[0].id).toBe('one');
+  expect(storage.disposals).toBe(1);
   // An adapter already committing cannot be rolled back by cancellation.
   expect(storage.value).toEqual({ state: [], version: 0 });
 });
