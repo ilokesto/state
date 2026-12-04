@@ -356,76 +356,98 @@ export class PersistWriter {
     this.waiters.clear();
   }
 
-  private start(): void {
+  private selectJob() {
     if (this.active || this.disposed) return;
     const removal = this.removals[0];
     const canWrite = this.waiters.size > 0 || (!this.paused && this.timer === undefined);
     if (this.enabled && canWrite && this.pending && this.holds > 0) this.heldWrite = true;
     const write = this.enabled && canWrite && this.holds === 0 ? this.pending : undefined;
-    if (!removal && !write) return;
-    this.active = removal ?? write;
+    const active = removal ?? write;
+    if (!active) return;
+    return { active, removal, write };
+  }
+
+  private start(): void {
+    // Capture the job before publishing; status callbacks can enqueue or clear.
+    const job = this.selectJob();
+    if (!job) return;
+    this.active = job.active;
     this.publish({ saving: 'writing', error: null });
-    void Promise.resolve().then(async () => {
-      if (this.disposed) return;
-      let projectionFailed = false;
-      // Capture the job before publishing; status callbacks can enqueue or clear.
-      try {
-        if (removal) {
-          await this.storage().removeItem(this.key);
-        } else if (write && write.generation === this.generation) {
-          let value: PersistedValue;
-          try {
-            value = write.value();
-          } catch (cause) {
-            projectionFailed = true;
-            throw cause;
-          }
-          // User projection can reenter clear/dispose before storage is invoked.
-          if (!this.disposed && write.generation === this.generation) {
-            await this.storage().setItem(this.key, value);
-          }
+    void Promise.resolve().then(() => this.execute(job.removal, job.write));
+  }
+
+  private async execute(removal: Removal | undefined, write: Write | undefined): Promise<void> {
+    if (this.disposed) return;
+    let projectionFailed = false;
+    try {
+      if (removal) {
+        await this.storage().removeItem(this.key);
+      } else if (write && write.generation === this.generation) {
+        let value: PersistedValue;
+        try {
+          value = write.value();
+        } catch (cause) {
+          projectionFailed = true;
+          throw cause;
         }
-        if (this.disposed) return;
-        if (removal) {
-          this.removals.shift();
-          removal.resolve();
-        } else if (write && write.generation === this.generation) {
-          this.savedId = write.id;
-          if (this.pending?.id === write.id) this.pending = undefined;
-          for (const waiter of this.waiters) {
-            if (waiter.target <= this.savedId) {
-              this.waiters.delete(waiter);
-              waiter.resolve();
-            }
-          }
-        }
-        this.active = undefined;
-        this.settleIdle();
-        this.publish({ saving: 'idle', pending: this.pending !== undefined });
-        this.start();
-      } catch (cause) {
-        if (this.disposed) return;
-        const error = new PersistError(
-          removal ? 'clear' : 'write',
-          projectionFailed ? 'INVALID_DATA' : 'STORAGE',
-          projectionFailed ? 'Persistence projection failed' : 'Persistence I/O failed',
-          cause,
-        );
-        if (removal) {
-          this.removals.shift();
-          removal.reject(error);
-        }
-        this.active = undefined;
-        this.settleIdle();
-        // A cleared generation must never poison its replacement's status.
-        if (removal || write?.generation === this.generation) {
-          this.rejectWaiters(error);
-          this.publish({ saving: 'error', pending: this.pending !== undefined, error });
-        }
-        if (this.removals.length > 0 || (this.pending && this.pending.id !== write?.id)) {
-          this.start();
+        // User projection can reenter clear/dispose before storage is invoked.
+        if (!this.disposed && write.generation === this.generation) {
+          await this.storage().setItem(this.key, value);
         }
       }
-    });
+      this.completeJob(removal, write);
+    } catch (cause) {
+      this.failJob(removal, write, projectionFailed, cause);
+    }
+  }
+
+  private completeJob(removal: Removal | undefined, write: Write | undefined): void {
+    if (this.disposed) return;
+    if (removal) {
+      this.removals.shift();
+      removal.resolve();
+    } else if (write && write.generation === this.generation) {
+      this.savedId = write.id;
+      if (this.pending?.id === write.id) this.pending = undefined;
+      for (const waiter of this.waiters) {
+        if (waiter.target <= this.savedId) {
+          this.waiters.delete(waiter);
+          waiter.resolve();
+        }
+      }
+    }
+    this.active = undefined;
+    this.settleIdle();
+    this.publish({ saving: 'idle', pending: this.pending !== undefined });
+    this.start();
+  }
+
+  private failJob(
+    removal: Removal | undefined,
+    write: Write | undefined,
+    projectionFailed: boolean,
+    cause: unknown,
+  ): void {
+    if (this.disposed) return;
+    const error = new PersistError(
+      removal ? 'clear' : 'write',
+      projectionFailed ? 'INVALID_DATA' : 'STORAGE',
+      projectionFailed ? 'Persistence projection failed' : 'Persistence I/O failed',
+      cause,
+    );
+    if (removal) {
+      this.removals.shift();
+      removal.reject(error);
+    }
+    this.active = undefined;
+    this.settleIdle();
+    // A cleared generation must never poison its replacement's status.
+    if (removal || write?.generation === this.generation) {
+      this.rejectWaiters(error);
+      this.publish({ saving: 'error', pending: this.pending !== undefined, error });
+    }
+    if (this.removals.length > 0 || (this.pending && this.pending.id !== write?.id)) {
+      this.start();
+    }
   }
 }
