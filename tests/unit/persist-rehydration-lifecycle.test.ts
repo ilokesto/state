@@ -86,6 +86,7 @@ test('rehydrate: restoration subscriber edits -> persists user commit and keeps 
   adapter.value = { state: { count: 4 }, version: 0 };
   const store = pipe.use(history()).use(persist({
     key: 'counter', decode: decodeCounter, storage: () => adapter,
+    migrate: [(value: unknown) => value],
   })).create({ count: 0 });
   store.set({ count: 1 });
   const unsubscribe = store.subscribe(() => {
@@ -94,7 +95,7 @@ test('rehydrate: restoration subscriber edits -> persists user commit and keeps 
 
   await store.persist.rehydrate({ conflict: 'use-stored' });
   await store.persist.flush();
-  expect(adapter.value).toEqual({ state: { count: 5 }, version: 0 });
+  expect(adapter.writes).toEqual([{ state: { count: 5 }, version: 1 }]);
   unsubscribe();
   store.undo();
 

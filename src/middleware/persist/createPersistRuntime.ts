@@ -158,19 +158,15 @@ export function createPersistRuntime<State, Persisted>(
     }
   };
 
-  const sync = (resolution?: PersistRehydrateOptions): Promise<void> => {
-    if (status.disposed) {
-      return Promise.reject(new PersistError('dispose', 'DISPOSED', 'Persistence has been disposed'));
-    }
-    if (status.hydration !== 'hydrated') {
-      return Promise.reject(new PersistError('sync', 'NOT_HYDRATED', 'Complete hydration before syncing'));
-    }
-    if (clearing > 0) {
-      return Promise.reject(new PersistError('clear', 'CLEARED', 'Storage is being cleared'));
-    }
-    const attempt = generation;
+  const invalidateSync = (createError?: () => PersistError): number => {
     const sequence = ++syncSequence;
-    for (const cancel of syncCancellations) cancel();
+    for (const cancel of syncCancellations) cancel(createError?.());
+    return sequence;
+  };
+
+  const beginSync = () => {
+    const attempt = generation;
+    const sequence = invalidateSync();
     const committedAt = store.getCommitSequence();
     const wasPending = writer.hasPending();
     const hold = writer.hold();
@@ -182,50 +178,83 @@ export function createPersistRuntime<State, Persisted>(
     syncCancellations.add(cancel);
     const isCurrent = (): boolean =>
       !status.disposed && attempt === generation && sequence === syncSequence;
-    const work = async (): Promise<void> => {
-      await hold.ready;
-      if (!isCurrent()) return;
-      let payload: unknown;
-      try {
-        payload = await storage().getItem(options.key);
-      } catch (cause) {
-        throw new PersistError('sync', 'STORAGE', 'Could not read external state', cause);
-      }
-      if (!isCurrent()) return;
-      const restored = prepareRestore(payload, 'sync');
-      if (!isCurrent()) return;
-      const edited = wasPending || writer.hasPending() || store.getCommitSequence() !== committedAt;
-      if (edited && resolution?.conflict === undefined) {
-        throw new PersistError('sync', 'CONFLICT', 'External state conflicts with local edits');
-      }
-      if (edited && resolution?.conflict === 'keep-current') {
-        // An explicit choice also authorizes retrying a previously failed local save.
-        enqueue(store.getState());
-        publish({ error: null });
-        return;
-      }
-      writer.discardForSync();
-      let notificationError: PersistError | null = null;
-      if (restored !== null) {
-        resetRestoreBaseline(store);
-        try {
-          store.set(restored.state, { bypassMiddleware: true, source: restoreSource });
-        } catch (cause) {
-          notificationError = new PersistError('notify', 'NOTIFICATION', 'Sync notification failed', cause);
-        }
-      }
-      // External deletes retain memory; external restores never echo or rewrite migrations.
-      if (isCurrent()) publish({ pending: writer.hasPending(), error: notificationError });
-    };
-    return Promise.race([work(), cancellation.promise]).catch((cause: unknown) => {
-      const error = cause instanceof PersistError ? cause :
-        new PersistError('sync', 'STORAGE', 'External synchronization failed', cause);
-      if (isCurrent()) publish({ error });
-      throw error;
-    }).finally(() => {
+    const finish = (): void => {
       syncCancellations.delete(cancel);
       hold.release();
-    });
+    };
+    return {
+      ready: hold.ready,
+      cancelled: cancellation.promise,
+      isCurrent,
+      hasLocalEdits: () => wasPending || writer.hasPending() || store.getCommitSequence() !== committedAt,
+      finish,
+    };
+  };
+
+  const restoreFromSync = (
+    restored: ReturnType<typeof prepareRestore>,
+    execution: ReturnType<typeof beginSync>,
+    resolution?: PersistRehydrateOptions,
+  ): void => {
+    const edited = execution.hasLocalEdits();
+    if (edited && resolution?.conflict === undefined) {
+      throw new PersistError('sync', 'CONFLICT', 'External state conflicts with local edits');
+    }
+    if (edited && resolution?.conflict === 'keep-current') {
+      // An explicit choice also authorizes retrying a previously failed local save.
+      enqueue(store.getState());
+      publish({ error: null });
+      return;
+    }
+    writer.discardForSync();
+    let notificationError: PersistError | null = null;
+    if (restored !== null) {
+      resetRestoreBaseline(store);
+      try {
+        store.set(restored.state, { bypassMiddleware: true, source: restoreSource });
+      } catch (cause) {
+        notificationError = new PersistError('notify', 'NOTIFICATION', 'Sync notification failed', cause);
+      }
+    }
+    // External deletes retain memory; external restores never echo or rewrite migrations.
+    if (execution.isCurrent()) publish({ pending: writer.hasPending(), error: notificationError });
+  };
+
+  const runSync = async (
+    execution: ReturnType<typeof beginSync>,
+    resolution?: PersistRehydrateOptions,
+  ): Promise<void> => {
+    await execution.ready;
+    if (!execution.isCurrent()) return;
+    let payload: unknown;
+    try {
+      payload = await storage().getItem(options.key);
+    } catch (cause) {
+      throw new PersistError('sync', 'STORAGE', 'Could not read external state', cause);
+    }
+    if (!execution.isCurrent()) return;
+    const restored = prepareRestore(payload, 'sync');
+    if (!execution.isCurrent()) return;
+    restoreFromSync(restored, execution, resolution);
+  };
+
+  const sync = (resolution?: PersistRehydrateOptions): Promise<void> => {
+    if (status.disposed) {
+      return Promise.reject(new PersistError('dispose', 'DISPOSED', 'Persistence has been disposed'));
+    }
+    if (status.hydration !== 'hydrated') {
+      return Promise.reject(new PersistError('sync', 'NOT_HYDRATED', 'Complete hydration before syncing'));
+    }
+    if (clearing > 0) {
+      return Promise.reject(new PersistError('clear', 'CLEARED', 'Storage is being cleared'));
+    }
+    const execution = beginSync();
+    return Promise.race([runSync(execution, resolution), execution.cancelled]).catch((cause: unknown) => {
+      const error = cause instanceof PersistError ? cause :
+        new PersistError('sync', 'STORAGE', 'External synchronization failed', cause);
+      if (execution.isCurrent()) publish({ error });
+      throw error;
+    }).finally(execution.finish);
   };
 
   const onStorageChange = (): void => {
@@ -238,28 +267,27 @@ export function createPersistRuntime<State, Persisted>(
     void sync(options.sync).catch(() => undefined);
   };
 
-  const hydrate = async (attempt: number, resolution?: PersistRehydrateOptions): Promise<void> => {
-    const assertCurrent = (): void => {
-      assertActive();
-      if (attempt !== generation) {
-        throw new PersistError('clear', 'CLEARED', 'Hydration was invalidated by clearStorage');
-      }
-    };
-    assertCurrent();
-    let payload: unknown;
-    try {
-      const activeStorage = storage();
-      if (options.sync !== undefined && !stopStorageEvents) {
-        if (!activeStorage.subscribe) throw new TypeError('Automatic sync requires storage.subscribe');
-        stopStorageEvents = activeStorage.subscribe(options.key, onStorageChange);
-      }
-      payload = await activeStorage.getItem(options.key);
-    } catch (cause) {
-      throw new PersistError('hydrate', 'STORAGE', 'Could not read persisted state', cause);
+  const readForHydration = (): Promise<unknown> => {
+    const activeStorage = storage();
+    if (options.sync !== undefined && !stopStorageEvents) {
+      if (!activeStorage.subscribe) throw new TypeError('Automatic sync requires storage.subscribe');
+      stopStorageEvents = activeStorage.subscribe(options.key, onStorageChange);
     }
-    assertCurrent();
-    const restored = prepareRestore(payload, 'hydrate');
-    assertCurrent();
+    return activeStorage.getItem(options.key);
+  };
+
+  const assertHydrationCurrent = (attempt: number): void => {
+    assertActive();
+    if (attempt !== generation) {
+      throw new PersistError('clear', 'CLEARED', 'Hydration was invalidated by clearStorage');
+    }
+  };
+
+  const restoreFromHydration = (
+    restored: ReturnType<typeof prepareRestore>,
+    attempt: number,
+    resolution?: PersistRehydrateOptions,
+  ): PersistError | null => {
     const edited = store.getCommitSequence() !== createdAt;
     if (edited && resolution?.conflict === undefined) {
       throw new PersistError('hydrate', 'CONFLICT', 'State changed before hydration completed');
@@ -285,6 +313,10 @@ export function createPersistRuntime<State, Persisted>(
     } else if (keepCurrent) {
       enqueue(store.getState());
     }
+    return notificationError;
+  };
+
+  const completeHydration = (notificationError: PersistError | null): void => {
     assertActive();
     publish({ hydration: 'hydrated', pending: writer.hasPending(), error: notificationError });
     if (syncRequested) {
@@ -292,6 +324,21 @@ export function createPersistRuntime<State, Persisted>(
       onStorageChange();
     }
     writer.enable();
+  };
+
+  const hydrate = async (attempt: number, resolution?: PersistRehydrateOptions): Promise<void> => {
+    assertHydrationCurrent(attempt);
+    let payload: unknown;
+    try {
+      payload = await readForHydration();
+    } catch (cause) {
+      throw new PersistError('hydrate', 'STORAGE', 'Could not read persisted state', cause);
+    }
+    assertHydrationCurrent(attempt);
+    const restored = prepareRestore(payload, 'hydrate');
+    assertHydrationCurrent(attempt);
+    const notificationError = restoreFromHydration(restored, attempt, resolution);
+    completeHydration(notificationError);
   };
 
   const rehydrate = (resolution?: PersistRehydrateOptions): Promise<void> => {
@@ -327,10 +374,7 @@ export function createPersistRuntime<State, Persisted>(
     } catch (error) {
       errors.push(error);
     }
-    syncSequence += 1;
-    for (const cancel of syncCancellations) {
-      cancel(new PersistError('dispose', 'DISPOSED', 'Persistence has been disposed'));
-    }
+    invalidateSync(() => new PersistError('dispose', 'DISPOSED', 'Persistence has been disposed'));
     writer.dispose();
     cancelHydration?.(new PersistError('dispose', 'DISPOSED', 'Persistence has been disposed'));
     publish({ disposed: true, pending: false, saving: 'idle' });
@@ -361,11 +405,8 @@ export function createPersistRuntime<State, Persisted>(
     resume: () => { assertActive(); writer.resume(); },
     clearStorage: () => {
       generation += 1;
-      syncSequence += 1;
       syncRequested = false;
-      for (const cancel of syncCancellations) {
-        cancel(new PersistError('clear', 'CLEARED', 'Synchronization was invalidated by clearStorage'));
-      }
+      invalidateSync(() => new PersistError('clear', 'CLEARED', 'Synchronization was invalidated by clearStorage'));
       cancelHydration?.(new PersistError('clear', 'CLEARED', 'Hydration was invalidated by clearStorage'));
       clearing += 1;
       return writer.clear().finally(() => { clearing -= 1; });

@@ -195,6 +195,68 @@ test('clearStorage: new commit after deletion request -> writes only after delet
   expect(adapter.value).toEqual({ state: { count: 3 }, version: 0 });
 });
 
+test('writes: writing-status callback clears and enqueues -> skips invalidated write before I/O', async () => {
+  const adapter = new AsyncMemoryStorage();
+  const operations: string[] = [];
+  adapter.setItem = async (_key, value) => {
+    operations.push(`write:${JSON.stringify(value.state)}`);
+    adapter.value = value;
+  };
+  adapter.removeItem = async () => { operations.push('remove'); adapter.value = null; };
+  const store = pipe.use(persist({ key: 'counter', decode: decodeCounter, storage: () => adapter })).create({ count: 0 });
+  await store.persist.rehydrate();
+  let requested = false;
+  let clearing: Promise<void> | undefined;
+  store.persist.subscribe(status => {
+    if (status.saving !== 'writing' || requested) return;
+    requested = true;
+    clearing = store.persist.clearStorage();
+    store.set({ count: 2 });
+  });
+
+  store.set({ count: 1 });
+  await Promise.all([clearing, store.persist.flush()]);
+
+  expect(operations).toEqual(['remove', 'write:{"count":2}']);
+  expect(store.persist.getStatus()).toMatchObject({ pending: false, saving: 'idle', error: null });
+  dispose(store);
+});
+
+test('writes: projection clears generation then throws -> does not reject replacement flush or publish stale error', async () => {
+  const adapter = new AsyncMemoryStorage();
+  let invalidate: () => void = () => undefined;
+  const store = pipe.use(persist({
+    key: 'counter', decode: decodeCounter, storage: () => adapter,
+    project: (state: { count: number }) => {
+      if (state.count === 1) {
+        invalidate();
+        throw new Error('stale projection');
+      }
+      return state;
+    },
+    restore: (saved) => saved,
+  })).create({ count: 0 });
+  await store.persist.rehydrate();
+  const replacement = deferred<void>();
+  invalidate = () => {
+    const cleared = store.persist.clearStorage();
+    store.set({ count: 2 });
+    void Promise.all([cleared, store.persist.flush()]).then(() => replacement.resolve(), replacement.reject);
+  };
+  const errors: unknown[] = [];
+  store.persist.subscribe(status => { if (status.error) errors.push(status.error); });
+
+  store.set({ count: 1 });
+  const oldFlush = store.persist.flush().catch((error: unknown) => error);
+  expect(await oldFlush).toMatchObject({ code: 'CLEARED' });
+  await replacement.promise;
+
+  expect(adapter.removes).toBe(1);
+  expect(adapter.writes).toEqual([{ state: { count: 2 }, version: 0 }]);
+  expect(errors).toEqual([]);
+  dispose(store);
+});
+
 test('dispose: active write and pending target -> rejects flush and ignores late completion', async () => {
   const adapter = new AsyncMemoryStorage();
   const started = deferred<void>();
