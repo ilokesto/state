@@ -311,7 +311,7 @@ test('devtools: asynchronous replay decoder -> rejects rollback and jumps withou
   withExtension(({ commands, sends }) => {
     const store = pipe.use(devtools('async-replay', {
       deserializeState: async (text) => JSON.parse(text),
-    })).use(history()).create(0);
+    })).use(history()).create<number>(0);
     store.set(1);
 
     for (const type of ['ROLLBACK', 'JUMP_TO_STATE', 'JUMP_TO_ACTION']) {
