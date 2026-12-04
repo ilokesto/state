@@ -1,127 +1,13 @@
 import { Store } from '@ilokesto/store';
-import type { ReadableStore } from '../types/StoreApi.js';
 import { createPersistRuntime } from '../middleware/persist/createPersistRuntime.js';
-import type { PersistStorageFactory } from '../middleware/persist/storage/PersistStorage.js';
 import { createResource } from './createResource.js';
 import type { ResourceResult } from './createResource.js';
+import type { Outbox, OutboxOptions, OutboxRecord, OutboxResponse, OutboxState, Records, Batch } from './outbox/types.js';
 import { OutboxError, assertOutboxResponse, parseOutboxRecord, resolveOutboxConflict } from './outboxProtocol.js';
 import { dispose } from './storeCleanup.js';
 
 export { OutboxError } from './outboxProtocol.js';
-
-/** An application-assigned, globally unique idempotency key and its immutable operation. */
-export type OutboxRecord<Operation> = {
-  /** Non-empty operation ID; must not be reused, even after acknowledgement. */
-  readonly id: string;
-  /** Structured-cloneable payload accepted by the configured decoder. */
-  readonly operation: Operation;
-};
-
-/** The transport must validate its backend response before returning this protocol. */
-export type OutboxResponse<Conflict = unknown> =
-  | {
-    /** Confirms successful processing of the exact operation ID. */
-    readonly status: 'ack';
-    /** ID of the operation acknowledged by the backend. */
-    readonly id: string
-  }
-  | {
-    /** Reports a conflict requiring explicit resolution. */
-    readonly status: 'conflict';
-    /** ID of the operation that encountered the conflict. */
-    readonly id: string;
-    /** Backend conflict details supplied to the resolver. */
-    readonly conflict: Conflict
-  };
-
-export type OutboxContext = {
-  /** Delivery cancellation signal; transport and resolver should honor it. */
-  readonly signal: AbortSignal;
-  /** Fixed for this instance, including after an account change elsewhere. */
-  readonly key: string;
-};
-
-/** No implicit last-write-wins: replacement is a new operation with a fresh ID. */
-export type OutboxResolution<Operation> =
-  | {
-    /** Retains the operation and stops the flush with a CONFLICT error. */
-    readonly action: 'keep'
-  }
-  | {
-    /** Durably removes the conflicted operation without replacing it. */
-    readonly action: 'discard'
-  }
-  | {
-    /** Durably substitutes a new operation, delivered by a later flush. */
-    readonly action: 'replace';
-    /** Valid replacement with a fresh, previously unused ID. */
-    readonly record: OutboxRecord<Operation>
-  };
-
-export type OutboxOptions<Operation, Conflict = unknown> = {
-  /** Required, outbox-only storage key; use a separate key for each account. */
-  readonly key: string;
-  /** Storage factory used to restore and durably save the queue. */
-  readonly storage: PersistStorageFactory;
-  /** Validate a structured-cloneable operation at enqueue and restoration. */
-  readonly decode: (value: unknown) => Operation | null;
-  /** Sends a cloned record and returns a validated response matching its ID. */
-  readonly transport: (
-    record: OutboxRecord<Operation>, context: OutboxContext,
-  ) => OutboxResponse<Conflict> | PromiseLike<OutboxResponse<Conflict>>;
-  /** Explicit conflict policy; omission retains the record and stops delivery. */
-  readonly resolve?: (
-    record: OutboxRecord<Operation>, conflict: Conflict, context: OutboxContext,
-  ) => OutboxResolution<Operation> | PromiseLike<OutboxResolution<Operation>>;
-  /** Defaults to true. No browser events or network listeners are installed. */
-  readonly online?: boolean;
-  /** Only transport throws/rejections retry; omitted means one attempt per flush. */
-  readonly retry?: {
-    /** Positive safe-integer attempt limit per record in each flush, including the initial attempt. */
-    readonly maxAttempts: number;
-    /** Failed attempt is one-based. Defaults to zero; never an unbounded policy. */
-    readonly delayMs?: number | ((attempt: number, error: unknown) => number);
-  };
-};
-
-export type OutboxEntry<Operation> = OutboxRecord<Operation> & {
-  /** Whether the retained record is awaiting delivery, being sent, or has failed. */
-  readonly status: 'pending' | 'inflight' | 'error';
-  /** Attempts in this instance, reset on restart. */
-  readonly attempts: number;
-  /** Most recent delivery failure for this record, or null when none is recorded. */
-  readonly error: unknown | null;
-};
-
-export type OutboxState<Operation> = {
-  /** Restoration lifecycle; mutations and delivery require the ready state. */
-  readonly hydration: 'idle' | 'hydrating' | 'ready' | 'error';
-  /** Explicit delivery permission, independent of browser network detection. */
-  readonly online: boolean;
-  /** Whether terminal cleanup has begun. */
-  readonly disposed: boolean;
-  /** Retained records in delivery order, with in-memory delivery metadata. */
-  readonly entries: ReadonlyArray<OutboxEntry<Operation>>;
-  /** Most recently published queue or delivery failure, or null when cleared. */
-  readonly error: unknown | null;
-};
-
-export type Outbox<Operation> = {
-  /** Read-only observable queue state, including restoration and delivery status. */
-  readonly store: ReadableStore<OutboxState<Operation>>;
-  /** Restores durable records; concurrent calls share restoration and failures may be retried. */
-  readonly rehydrate: () => Promise<void>;
-  /** Resolves only after the validated record has been durably saved. Does not send. */
-  readonly enqueue: (record: OutboxRecord<Operation>) => Promise<void>;
-  /** Sends a finite snapshot after earlier enqueues settle. Concurrent calls share a run. */
-  readonly flush: () => Promise<ResourceResult<void>>;
-  /** Stops delivery/backoff, retaining unacknowledged operations for a later flush. */
-  readonly cancel: (reason?: unknown) => void;
-  /** Going offline cancels delivery; going online requires an explicit flush. */
-  readonly setOnline: (online: boolean) => void;
-  /** Terminal, scoped cleanup. Does not delete durable operations. */
-  readonly dispose: () => void;
-};
+export type { Outbox, OutboxOptions, OutboxRecord, OutboxResponse, OutboxState, OutboxContext, OutboxEntry, OutboxResolution } from './outbox/types.js';
 
 function validateDelay(delay: number): number {
   if (!Number.isFinite(delay) || delay < 0 || delay > 2_147_483_647) {
@@ -174,107 +60,132 @@ function validateDelay(delay: number): number {
 export function createOutbox<Operation, Conflict = unknown>(
   options: OutboxOptions<Operation, Conflict>,
 ): Outbox<Operation> {
-  const { key, storage, decode, transport, resolve } = options;
-  if (typeof key !== 'string' || key.trim().length === 0) {
-    throw new TypeError('Outbox requires an explicit non-empty storage key');
-  }
-  const maxAttempts = options.retry?.maxAttempts ?? 1;
-  const delayMs = options.retry?.delayMs ?? 0;
-  if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) {
-    throw new RangeError('Outbox maxAttempts must be a positive safe integer');
-  }
-  if (typeof delayMs === 'number') validateDelay(delayMs);
+  return new OutboxRuntime(options).api();
+}
 
-  type Records = ReadonlyArray<OutboxRecord<Operation>>;
-  let records: Records = [];
-  let hydration: OutboxState<Operation>['hydration'] = 'idle';
-  let online = options.online ?? true;
-  let disposed = false;
-  let error: unknown | null = null;
-  let inflight: string | undefined;
-  let restoring: Promise<void> | undefined;
-  let mutations = Promise.resolve();
-  const usedIds = new Set<string>();
-  const attempts = new Map<string, number>();
-  const failures = new Map<string, unknown>();
-  type Batch = { readonly controller: AbortController; readonly promise: Promise<ResourceResult<void>> };
-  let active: Batch | undefined;
+class OutboxRuntime<Operation, Conflict> {
+  private records: Records<Operation> = [];
+  private hydration: OutboxState<Operation>['hydration'] = 'idle';
+  private online: boolean;
+  private disposed = false;
+  private error: unknown | null = null;
+  private inflight: string | undefined;
+  private restoring: Promise<void> | undefined;
+  private mutations = Promise.resolve();
+  private readonly usedIds = new Set<string>();
+  private readonly attempts = new Map<string, number>();
+  private readonly failures = new Map<string, unknown>();
+  private active: Batch | undefined;
+  private readonly persisted = new Store<Records<Operation>>([]);
+  private readonly persistence;
+  private readonly state: Store<OutboxState<Operation>>;
+  private readonly worker;
+  private readonly maxAttempts: number;
+  private readonly delayMs: number | ((attempt: number, error: unknown) => number);
 
-  const parseRecord = (value: unknown): OutboxRecord<Operation> => parseOutboxRecord(value, decode);
-  const persisted = new Store<Records>([]);
-  const persistence = createPersistRuntime(persisted, {
-    key, storage,
-    decode(value: unknown): Records | null {
-      if (!Array.isArray(value)) return null;
-      const decoded = Array.from(value, parseRecord);
-      if (new Set(decoded.map(record => record.id)).size !== decoded.length) return null;
-      return decoded;
-    },
-    project: (value: Records) => value,
-    restore: (value: Records) => value,
-  });
-  // An ACK is not published as removed until its explicit storage flush succeeds.
-  persistence.pause();
-  const state = new Store<OutboxState<Operation>>({
-    hydration, online, disposed, entries: [], error,
-  });
-  const publish = (): void => {
-    state.set({
-      hydration, online, disposed, error,
-      entries: records.map(record => ({
+  private readonly key: string;
+  private readonly transport: OutboxOptions<Operation, Conflict>['transport'];
+  private readonly resolve: OutboxOptions<Operation, Conflict>['resolve'];
+  private readonly decode: OutboxOptions<Operation, Conflict>['decode'];
+
+  constructor(options: OutboxOptions<Operation, Conflict>) {
+    const { key, storage, decode, transport, resolve } = options;
+    if (typeof key !== 'string' || key.trim().length === 0) {
+      throw new TypeError('Outbox requires an explicit non-empty storage key');
+    }
+    const maxAttempts = options.retry?.maxAttempts ?? 1;
+    const delayMs = options.retry?.delayMs ?? 0;
+    if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) {
+      throw new RangeError('Outbox maxAttempts must be a positive safe integer');
+    }
+    if (typeof delayMs === 'number') validateDelay(delayMs);
+
+    this.key = key;
+    this.transport = transport;
+    this.resolve = resolve;
+    this.decode = decode;
+    this.maxAttempts = maxAttempts;
+    this.delayMs = delayMs;
+    this.online = options.online ?? true;
+    this.persistence = createPersistRuntime(this.persisted, {
+      key, storage,
+      decode: (value: unknown): Records<Operation> | null => {
+        if (!Array.isArray(value)) return null;
+        const decoded = Array.from(value, this.parseRecord);
+        if (new Set(decoded.map(record => record.id)).size !== decoded.length) return null;
+        return decoded;
+      },
+      project: (value: Records<Operation>) => value,
+      restore: (value: Records<Operation>) => value,
+    });
+    // An ACK is not published as removed until its explicit storage flush succeeds.
+    this.persistence.pause();
+    this.state = new Store<OutboxState<Operation>>({
+      hydration: this.hydration, online: this.online, disposed: this.disposed, entries: [], error: this.error,
+    });
+    this.worker = createResource((target: Promise<Records<Operation>>, { signal }) => this.runBatch(target, signal));
+  }
+
+  private parseRecord = (value: unknown): OutboxRecord<Operation> =>
+    parseOutboxRecord(value, this.decode);
+
+  private publish(): void {
+    this.state.set({
+      hydration: this.hydration, online: this.online, disposed: this.disposed, error: this.error,
+      entries: this.records.map(record => ({
         ...structuredClone(record),
-        status: inflight === record.id ? 'inflight' : failures.has(record.id) ? 'error' : 'pending',
-        attempts: attempts.get(record.id) ?? 0,
-        error: failures.get(record.id) ?? null,
+        status: this.inflight === record.id ? 'inflight' : this.failures.has(record.id) ? 'error' : 'pending',
+        attempts: this.attempts.get(record.id) ?? 0,
+        error: this.failures.get(record.id) ?? null,
       })),
     });
-  };
-  const assertReady = (): void => {
-    if (disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
-    if (hydration !== 'ready') throw new OutboxError('NOT_READY', 'Rehydrate the outbox first');
-  };
-  const assertSending = (signal: AbortSignal): void => {
+  }
+  private assertReady(): void {
+    if (this.disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
+    if (this.hydration !== 'ready') throw new OutboxError('NOT_READY', 'Rehydrate the outbox first');
+  }
+  private assertSending(signal: AbortSignal): void {
     signal.throwIfAborted();
-    assertReady();
-    if (!online) throw new OutboxError('OFFLINE', 'Outbox is offline');
-  };
+    this.assertReady();
+    if (!this.online) throw new OutboxError('OFFLINE', 'Outbox is offline');
+  }
 
-  const acceptRecords = (next: Records): void => {
-    records = next;
-    for (const record of records) usedIds.add(record.id);
-    error = null;
-  };
+  private acceptRecords(next: Records<Operation>): void {
+    this.records = next;
+    for (const record of next) this.usedIds.add(record.id);
+    this.error = null;
+  }
 
-  const failDelivery = (id: string, cause: unknown): void => {
-    inflight = undefined;
-    failures.set(id, cause);
-    error = cause;
-    publish();
-  };
+  private failDelivery(id: string, cause: unknown): void {
+    this.inflight = undefined;
+    this.failures.set(id, cause);
+    this.error = cause;
+    this.publish();
+  }
 
   // Serialize read-modify-write transactions, not network calls. ACKs always
   // remove from the newest queue, so concurrent enqueues cannot be overwritten.
-  const mutate = (update: (current: Records) => Records): Promise<void> => {
-    const result = mutations.then(async () => {
-      assertReady();
-      const next = update(records);
-      persisted.set(structuredClone(next));
-      await persistence.flush();
-      assertReady();
-      acceptRecords(next);
-      publish();
+  private mutate(update: (current: Records<Operation>) => Records<Operation>): Promise<void> {
+    const result = this.mutations.then(async () => {
+      this.assertReady();
+      const next = update(this.records);
+      this.persisted.set(structuredClone(next));
+      await this.persistence.flush();
+      this.assertReady();
+      this.acceptRecords(next);
+      this.publish();
     }).catch((cause: unknown) => {
-      if (!disposed) {
-        error = cause;
-        publish();
+      if (!this.disposed) {
+        this.error = cause;
+        this.publish();
       }
       throw cause;
     });
-    mutations = result.then(() => undefined, () => undefined);
+    this.mutations = result.then(() => undefined, () => undefined);
     return result;
-  };
+  }
 
-  const backoff = (delay: number, signal: AbortSignal): Promise<void> => {
+  private backoff(delay: number, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
     return new Promise((complete, reject) => {
       const onAbort = (): void => {
@@ -288,177 +199,209 @@ export function createOutbox<Operation, Conflict = unknown>(
       }, delay);
       signal.addEventListener('abort', onAbort, { once: true });
     });
-  };
+  }
 
-  const worker = createResource(async (target: Promise<Records>, { signal }) => {
+  private async runBatch(target: Promise<Records<Operation>>, signal: AbortSignal): Promise<void> {
     for (const record of await target) {
-      assertSending(signal);
+      this.assertSending(signal);
       // A previous ACK may finish saving after its delivery run was cancelled.
-      await mutations;
-      assertSending(signal);
-      if (!records.some(current => current.id === record.id)) continue;
+      await this.mutations;
+      this.assertSending(signal);
+      if (!this.records.some(current => current.id === record.id)) continue;
       try {
-        let response: OutboxResponse<Conflict> | undefined;
-        for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-          assertSending(signal);
-          inflight = record.id;
-          attempts.set(record.id, (attempts.get(record.id) ?? 0) + 1);
-          failures.delete(record.id);
-          error = null;
-          publish();
-          assertSending(signal);
-          try {
-            response = await transport(structuredClone(record), { signal, key });
-          } catch (cause) {
-            assertSending(signal);
-            if (attempt === maxAttempts) throw cause;
-            const delay = validateDelay(typeof delayMs === 'function' ? delayMs(attempt, cause) : delayMs);
-            // The policy callback is user code and can cancel or dispose.
-            assertSending(signal);
-            failDelivery(record.id, cause);
-            assertSending(signal);
-            await backoff(delay, signal);
-            continue;
-          }
-          break;
-        }
-        assertSending(signal);
-        assertOutboxResponse(response, record.id);
-        let replacement: OutboxRecord<Operation> | undefined;
-        if (response.status === 'conflict') {
-          const resolution = resolve
-            ? await resolve(structuredClone(record), response.conflict, { signal, key })
-            : { action: 'keep' as const };
-          assertSending(signal);
-          replacement = resolveOutboxConflict(resolution, response, parseRecord);
-        }
-        await mutate(current => {
-          assertSending(signal);
-          if (replacement && usedIds.has(replacement.id)) {
-            throw new OutboxError('DUPLICATE_ID', 'A replacement requires a fresh operation ID');
-          }
-          return current.flatMap(item => item.id !== record.id ? [item] : replacement ? [replacement] : []);
-        });
-        assertSending(signal);
-        inflight = undefined;
-        failures.delete(record.id);
-        attempts.delete(record.id);
-        publish();
+        const response = await this.sendWithRetry(record, signal);
+        const replacement = await this.validateResponse(record, response, signal);
+        await this.applyDelivery(record.id, replacement, signal);
       } catch (cause) {
-        if (!signal.aborted && !disposed) {
-          failDelivery(record.id, cause);
+        if (!signal.aborted && !this.disposed) {
+          this.failDelivery(record.id, cause);
         }
         throw cause;
       }
     }
-  });
+  }
 
-  const cancel = (reason: unknown = new DOMException('Outbox cancelled', 'AbortError')): void => {
-    const previous = active;
-    active = undefined;
-    inflight = undefined;
+  private async sendWithRetry(record: OutboxRecord<Operation>, signal: AbortSignal): Promise<OutboxResponse<Conflict> | undefined> {
+    const { transport, key, delayMs } = this;
+    for (let attempt = 1; attempt <= this.maxAttempts; attempt += 1) {
+      this.assertSending(signal);
+      this.inflight = record.id;
+      this.attempts.set(record.id, (this.attempts.get(record.id) ?? 0) + 1);
+      this.failures.delete(record.id);
+      this.error = null;
+      this.publish();
+      this.assertSending(signal);
+      try {
+        return await transport(structuredClone(record), { signal, key });
+      } catch (cause) {
+        this.assertSending(signal);
+        if (attempt === this.maxAttempts) throw cause;
+        const delay = validateDelay(typeof delayMs === 'function' ? delayMs(attempt, cause) : delayMs);
+        // The policy callback is user code and can cancel or dispose.
+        this.assertSending(signal);
+        this.failDelivery(record.id, cause);
+        this.assertSending(signal);
+        await this.backoff(delay, signal);
+      }
+    }
+    return undefined;
+  }
+
+  private async validateResponse(
+    record: OutboxRecord<Operation>, response: OutboxResponse<Conflict> | undefined, signal: AbortSignal,
+  ): Promise<OutboxRecord<Operation> | undefined> {
+    this.assertSending(signal);
+    assertOutboxResponse(response, record.id);
+    if (response.status === 'ack') return undefined;
+    const { resolve, key } = this;
+    const resolution = resolve
+      ? await resolve(structuredClone(record), response.conflict, { signal, key })
+      : { action: 'keep' as const };
+    this.assertSending(signal);
+    return resolveOutboxConflict(resolution, response, this.parseRecord);
+  }
+
+  private async applyDelivery(id: string, replacement: OutboxRecord<Operation> | undefined, signal: AbortSignal): Promise<void> {
+    this.assertSending(signal);
+    await this.mutate(current => {
+      this.assertSending(signal);
+      if (replacement && this.usedIds.has(replacement.id)) {
+        throw new OutboxError('DUPLICATE_ID', 'A replacement requires a fresh operation ID');
+      }
+      return current.flatMap(item => item.id !== id ? [item] : replacement ? [replacement] : []);
+    });
+    this.assertSending(signal);
+    this.inflight = undefined;
+    this.failures.delete(id);
+    this.attempts.delete(id);
+    this.publish();
+  }
+
+  private cancel(reason: unknown = new DOMException('Outbox cancelled', 'AbortError')): void {
+    const previous = this.active;
+    this.active = undefined;
+    this.inflight = undefined;
     previous?.controller.abort(reason);
     // Abort listeners may have started a newer flush; publish its current state.
-    if (!disposed) publish();
-  };
+    if (!this.disposed) this.publish();
+  }
 
-  return {
-    store: {
-      getState: () => state.getState(),
-      getInitialState: () => state.getInitialState(),
-      subscribe: state.subscribe.bind(state),
-    },
-    rehydrate() {
-      if (disposed) return Promise.reject(new OutboxError('DISPOSED', 'Outbox has been disposed'));
-      if (restoring) return restoring;
-      if (hydration === 'ready') return Promise.resolve();
-      hydration = 'hydrating';
-      error = null;
-      restoring = Promise.resolve().then(async () => {
-        if (disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
-        publish();
-        await persistence.rehydrate();
-        if (disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
-        acceptRecords(structuredClone(persisted.getState()));
-        hydration = 'ready';
-        publish();
-      }).catch((cause: unknown) => {
-        if (!disposed) {
-          hydration = 'error';
-          error = cause;
-          publish();
-        }
-        throw cause;
-      }).finally(() => { restoring = undefined; });
-      return restoring;
-    },
-    async enqueue(input) {
-      assertReady();
-      const record = parseRecord(input);
-      await mutate(current => {
-        if (usedIds.has(record.id)) {
-          throw new OutboxError('DUPLICATE_ID', 'Operation IDs must not be reused');
-        }
-        return [...current, record];
+  api(): Outbox<Operation> {
+    return {
+      store: {
+        getState: () => this.state.getState(),
+        getInitialState: () => this.state.getInitialState(),
+        subscribe: this.state.subscribe.bind(this.state),
+      },
+      rehydrate: () => this.rehydrate(),
+      enqueue: input => this.enqueue(input),
+      flush: () => this.flush(),
+      cancel: reason => this.cancel(reason),
+      setOnline: value => this.setOnline(value),
+      dispose: () => this.dispose(),
+    };
+  }
+
+  private rehydrate(): Promise<void> {
+    if (this.disposed) return Promise.reject(new OutboxError('DISPOSED', 'Outbox has been disposed'));
+    if (this.restoring) return this.restoring;
+    if (this.hydration === 'ready') return Promise.resolve();
+    this.hydration = 'hydrating';
+    this.error = null;
+    this.restoring = Promise.resolve().then(async () => {
+      if (this.disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
+      this.publish();
+      if (this.disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
+      await this.persistence.rehydrate();
+      if (this.disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
+      this.acceptRecords(structuredClone(this.persisted.getState()));
+      this.hydration = 'ready';
+      this.publish();
+    }).catch((cause: unknown) => {
+      if (!this.disposed) {
+        this.hydration = 'error';
+        this.error = cause;
+        this.publish();
+      }
+      throw cause;
+    }).finally(() => { this.restoring = undefined; });
+    return this.restoring;
+  }
+  private async enqueue(input: OutboxRecord<Operation>): Promise<void> {
+    this.assertReady();
+    const record = this.parseRecord(input);
+    this.assertReady();
+    await this.mutate(current => {
+      if (this.usedIds.has(record.id)) {
+        throw new OutboxError('DUPLICATE_ID', 'Operation IDs must not be reused');
+      }
+      return [...current, record];
+    });
+  }
+  private flush(): Promise<ResourceResult<void>> {
+    if (this.disposed || !this.online) {
+      return Promise.resolve({
+        status: 'cancelled',
+        reason: new OutboxError(this.disposed ? 'DISPOSED' : 'OFFLINE', 'Outbox delivery is disabled'),
       });
-    },
-    flush() {
-      if (disposed || !online) {
-        return Promise.resolve({
-          status: 'cancelled',
-          reason: new OutboxError(disposed ? 'DISPOSED' : 'OFFLINE', 'Outbox delivery is disabled'),
-        });
-      }
-      if (active) return active.promise;
-      if (hydration !== 'ready') {
-        return Promise.resolve({
-          status: 'error', error: new OutboxError('NOT_READY', 'Rehydrate the outbox first'),
-        });
-      }
-      const controller = new AbortController();
-      // Queue mutations replace the array; retaining its reference is a finite snapshot.
-      const target = mutations.then(() => records);
-      const batch: Batch = {
-        controller,
-        // Publish ownership before invoking user transport/subscribers.
-        promise: Promise.resolve().then(() => worker.run(target, { signal: controller.signal }))
-          .then(result => {
-            if (active === batch) {
-              active = undefined;
-              inflight = undefined;
-              if (result.status === 'error') error = result.error;
-              try {
-                publish();
-              } catch (cause) {
-                return { status: 'error' as const, error: cause };
-              }
+    }
+    if (this.active) return this.active.promise;
+    if (this.hydration !== 'ready') {
+      return Promise.resolve({
+        status: 'error', error: new OutboxError('NOT_READY', 'Rehydrate the outbox first'),
+      });
+    }
+    const controller = new AbortController();
+    // Queue mutations replace the array; retaining its reference is a finite snapshot.
+    const target = this.mutations.then(() => this.records);
+    const batch: Batch = {
+      controller,
+      // Publish ownership before invoking user transport/subscribers.
+      promise: Promise.resolve().then(() => this.worker.run(target, { signal: controller.signal }))
+        .then(result => {
+          if (this.active === batch) {
+            this.active = undefined;
+            this.inflight = undefined;
+            if (result.status === 'error') this.error = result.error;
+            try {
+              this.publish();
+            } catch (cause) {
+              return { status: 'error' as const, error: cause };
             }
-            return result;
-          }),
-      };
-      active = batch;
-      return batch.promise;
-    },
-    cancel,
-    setOnline(value) {
-      if (disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
-      online = value;
-      if (!online) cancel(new OutboxError('OFFLINE', 'Outbox is offline'));
-      else publish();
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
+          }
+          return result;
+        }),
+    };
+    this.active = batch;
+    return batch.promise;
+  }
+  private setOnline(value: boolean): void {
+    if (this.disposed) throw new OutboxError('DISPOSED', 'Outbox has been disposed');
+    this.online = value;
+    if (!this.online) this.cancel(new OutboxError('OFFLINE', 'Outbox is offline'));
+    else this.publish();
+  }
+  private dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    try {
+      this.cancel(new OutboxError('DISPOSED', 'Outbox has been disposed'));
+      this.worker.dispose();
+    } finally {
       try {
-        cancel(new OutboxError('DISPOSED', 'Outbox has been disposed'));
-        worker.dispose();
+        dispose(this.persisted);
       } finally {
         try {
-          dispose(persisted);
+          this.publish();
         } finally {
-          publish();
+          this.usedIds.clear();
+          this.attempts.clear();
+          this.failures.clear();
+          this.records = [];
+          this.restoring = undefined;
+          this.mutations = Promise.resolve();
         }
       }
-    },
-  };
+    }
+  }
 }

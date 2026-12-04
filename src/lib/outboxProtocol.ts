@@ -1,4 +1,4 @@
-import type { OutboxRecord, OutboxResolution, OutboxResponse } from './createOutbox.js';
+import type { OutboxRecord, OutboxResolution, OutboxResponse } from './outbox/types.js';
 
 /**
  * @description Identifies an outbox protocol or lifecycle failure by code.
