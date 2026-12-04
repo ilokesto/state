@@ -307,6 +307,31 @@ test('devtools: custom state deserializer -> restores non-JSON state without red
   });
 });
 
+test('devtools: asynchronous replay decoder -> rejects rollback and jumps without changing state or history', () => {
+  withExtension(({ commands, sends }) => {
+    const store = pipe.use(devtools('async-replay', {
+      deserializeState: async (text) => JSON.parse(text),
+    })).use(history()).create<number>(0);
+    store.set(1);
+
+    for (const type of ['ROLLBACK', 'JUMP_TO_STATE', 'JUMP_TO_ACTION']) {
+      expect(() => commands[0]({
+        type: 'DISPATCH', payload: { type }, state: '2',
+      })).toThrow('DevTools state deserialization must be synchronous');
+    }
+
+    expect(store.getState()).toBe(1);
+    expect(store.canUndo()).toBeTrue();
+    store.undo();
+    expect(store.getState()).toBe(0);
+    expect(sends).toEqual([
+      { action: 'async-replay:anonymous action', state: 1 },
+      { action: 'async-replay:history/undo', state: 0 },
+    ]);
+    dispose(store);
+  });
+});
+
 test('devtools: sanitizer failure -> committed state survives and a later send recovers', () => {
   const errors = spyOn(console, 'error').mockImplementation(() => undefined);
   try {

@@ -1,5 +1,6 @@
 import { Store } from '@ilokesto/store';
 import { getDispatchedStoreAction, getStoreActionMetadata } from '../lib/actionMetadata.js';
+import type { StoreActionMetadata } from '../lib/actionMetadata.js';
 import { getStore } from '../lib/getStore.js';
 import { createCommitContextTracker } from '../lib/createCommitContextTracker.js';
 import { devtoolsRestoreSource, resetRestoreBaseline, restoreSource } from '../lib/restoreSource.js';
@@ -182,12 +183,6 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
     throw error;
   };
 
-  registerCleanup(() => {
-    isDisposed = true;
-    contexts.clear();
-  });
-  initialize();
-  if (isDisposed) return store;
   const observeCommit = (commit: Parameters<Parameters<typeof store.subscribeCommit>[0]>[0]) => {
     const observation = contexts.observe(commit.sequence);
     if (isDisposed || commit.source === devtoolsRestoreSource || observation?.suppressed) return;
@@ -199,12 +194,31 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
     send(observation?.action ?? `${name}:anonymous action`, commit.state);
   };
 
-  const observeMessage = (message: unknown) => {
-    if (isDisposed) return;
-    if (!isRecord(message) || typeof message.type !== 'string') {
-      throw new TypeError('Invalid DevTools message');
+  const decodeReplayState = (message: Record<string, unknown>): unknown => {
+    if (typeof message.state !== 'string') {
+      throw new TypeError('DevTools replay requires a serialized state string');
     }
-    if (message.type !== 'DISPATCH') return;
+    const reviver = typeof options.serialize === 'object' ? options.serialize.reviver : undefined;
+    const state: unknown = options.deserializeState
+      ? options.deserializeState(message.state)
+      : JSON.parse(message.state, reviver);
+    if (state instanceof Promise) {
+      throw new TypeError('DevTools state deserialization must be synchronous');
+    }
+    return state;
+  };
+
+  const applyJump = (state: T): void => {
+    // A jump is immediate, even with timing middleware. Validate before
+    // replacing, then start history at the new baseline. A distinct source
+    // suppresses only this commit, not reentrant user edits or persistence.
+    const validated = validateState(store, state);
+    if ('issues' in validated) return;
+    resetRestoreBaseline(store);
+    store.set(validated.value, { bypassMiddleware: true, source: devtoolsRestoreSource });
+  };
+
+  const handleDispatchMessage = (message: Record<string, unknown>): void => {
     if (!isRecord(message.payload) || typeof message.payload.type !== 'string') {
       throw new TypeError('Invalid DevTools dispatch payload');
     }
@@ -220,27 +234,12 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
       case 'ROLLBACK':
       case 'JUMP_TO_STATE':
       case 'JUMP_TO_ACTION': {
-        if (typeof message.state !== 'string') {
-          throw new TypeError('DevTools replay requires a serialized state string');
-        }
-        const reviver = typeof options.serialize === 'object' ? options.serialize.reviver : undefined;
-        const state: unknown = options.deserializeState
-          ? options.deserializeState(message.state)
-          : JSON.parse(message.state, reviver);
-        if (state instanceof Promise) {
-          throw new TypeError('DevTools state deserialization must be synchronous');
-        }
+        const state = decodeReplayState(message);
         if (message.payload.type === 'ROLLBACK') {
           runDispatchAction(() => { store.update(() => state as T); });
           break;
         }
-        // A jump is immediate, even with timing middleware. Validate before
-        // replacing, then start history at the new baseline. A distinct source
-        // suppresses only this commit, not reentrant user edits or persistence.
-        const validated = validateState(store, state as T);
-        if ('issues' in validated) break;
-        resetRestoreBaseline(store);
-        store.set(validated.value, { bypassMiddleware: true, source: devtoolsRestoreSource });
+        applyJump(state as T);
         break;
       }
       default:
@@ -248,11 +247,19 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
     }
   };
 
-  try {
-    registerCleanup(store.subscribeCommit(observeCommit));
+  const handleMessage = (message: unknown): void => {
+    if (isDisposed) return;
+    if (!isRecord(message) || typeof message.type !== 'string') {
+      throw new TypeError('Invalid DevTools message');
+    }
+    if (message.type !== 'DISPATCH') return;
+    handleDispatchMessage(message);
+  };
+
+  const subscribeMessages = (): void => {
     let unsubscribe: (() => void) | undefined;
     try {
-      unsubscribe = devTools.subscribe(observeMessage);
+      unsubscribe = devTools.subscribe(handleMessage);
     } catch (error) {
       if (devTools.unsubscribe) {
         try {
@@ -268,46 +275,68 @@ const applyDevtools = <T>(initialState: T | Store<T>, name: string, options: Dev
     } else if (devTools.unsubscribe) {
       registerCleanup(() => { devTools.unsubscribe?.(); });
     }
-    if (isDisposed) return store;
-  } catch (error) {
-    rollback(error);
-  }
+  };
 
-  const observeUpdate: Parameters<typeof store.addMiddleware>[0] = (nextState: StoreSetStateAction<T>, next) => {
-    if (isDisposed) {
-      next(nextState);
-      return;
+  const prepareAction = (
+    metadata: StoreActionMetadata | undefined,
+    dispatched: ReturnType<typeof getDispatchedStoreAction>,
+  ): DevtoolsAction | undefined => {
+    try {
+      return dispatched && metadata
+        ? { ...dispatched, type: `${name}:${metadata.type}` }
+        : `${name}:${metadata ? metadata.type : 'anonymous action'}`;
+    } catch (error) {
+      reportError(error);
+      return undefined;
     }
+  };
+
+  const beginDispatchObservation = (): (() => void) => {
     const metadata = getStoreActionMetadata(store);
     const ownsMetadata = metadata !== undefined && !activeDispatches.has(metadata);
     const dispatched = ownsMetadata
       ? getDispatchedStoreAction(store)
       : undefined;
     const sequenceBefore = store.getCommitSequence();
-    let action: DevtoolsAction | undefined;
-    try {
-      action = dispatched && metadata
-        ? { ...dispatched, type: `${name}:${metadata.type}` }
-        : `${name}:${ownsMetadata ? metadata.type : 'anonymous action'}`;
-    } catch (error) {
-      reportError(error);
-    }
+    const action = prepareAction(ownsMetadata ? metadata : undefined, dispatched);
     const observation = {
       action,
       suppressed: isDispatchAction,
     };
     const endObservation = contexts.begin(observation, sequenceBefore);
     if (ownsMetadata) activeDispatches.add(metadata);
-    try {
-      next(nextState);
-    } finally {
+    return () => {
       if (ownsMetadata) activeDispatches.delete(metadata);
       // FIFO notifications from reentrant writes outlive this scope. Associate
       // their actual sequences only after committing; nested scopes win.
       endObservation();
+    };
+  };
+
+  const observeUpdate: Parameters<typeof store.addMiddleware>[0] = (nextState: StoreSetStateAction<T>, next) => {
+    if (isDisposed) {
+      next(nextState);
+      return;
+    }
+    const endObservation = beginDispatchObservation();
+    try {
+      next(nextState);
+    } finally {
+      endObservation();
     }
   };
+
+  registerCleanup(() => {
+    isDisposed = true;
+    contexts.clear();
+  });
+  initialize();
+  if (isDisposed) return store;
+
   try {
+    registerCleanup(store.subscribeCommit(observeCommit));
+    subscribeMessages();
+    if (isDisposed) return store;
     registerCleanup(store.addMiddleware(observeUpdate, { position: 'append' }));
   } catch (error) {
     rollback(error);
