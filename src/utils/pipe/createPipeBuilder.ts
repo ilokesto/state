@@ -1,4 +1,5 @@
 import { Store } from '@ilokesto/store';
+import { dispose } from '../../lib/storeCleanup.js';
 
 import { PipeConfigurationError } from './errors.js';
 import {
@@ -67,9 +68,20 @@ function createBuilderCreate(chain: readonly object[]): unknown {
     }
 
     validatePipeMiddlewareChain(chain);
-    let store = new Store(initialState);
-    for (const middleware of chain) {
-      store = applyMiddleware(middleware, store);
+    const ownedStore = new Store(initialState);
+    let store = ownedStore;
+    try {
+      for (const middleware of chain) {
+        store = applyMiddleware(middleware, store);
+      }
+    } catch (error) {
+      // Only the original store is known to be ours; replacement stores may be borrowed.
+      try {
+        dispose(ownedStore);
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], 'Pipe creation and cleanup failed', { cause: error });
+      }
+      throw error;
     }
 
     return store;

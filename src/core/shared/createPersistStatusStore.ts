@@ -34,13 +34,27 @@ export function createPersistStatusStore(
     const store = new Store(persist.getStatus());
     const disconnect = connect(store);
     // Nested publications can finish before an older callback reaches this view.
-    const unsubscribe = persist.subscribe(() => store.set(persist.getStatus()));
-    // Reconcile a change between the first read and attaching the source.
-    store.set(persist.getStatus());
-    return () => {
-      unsubscribe();
-      disconnect();
+    let unsubscribe: (() => void) | undefined;
+    const cleanup = () => {
+      try {
+        unsubscribe?.();
+      } finally {
+        disconnect();
+      }
     };
+    try {
+      unsubscribe = persist.subscribe(() => store.set(persist.getStatus()));
+      // Reconcile a change between the first read and attaching the source.
+      store.set(persist.getStatus());
+    } catch (error) {
+      try {
+        cleanup();
+      } catch (cleanupError) {
+        throw new AggregateError([error, cleanupError], 'Persistence status subscription and cleanup failed', { cause: error });
+      }
+      throw error;
+    }
+    return cleanup;
   }
 
   function subscribeSelection(listener: Listener): () => void;
