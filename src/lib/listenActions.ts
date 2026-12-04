@@ -160,6 +160,24 @@ export function listenActions<Action>(
     }
   };
 
+  const runEffect = (action: Action): void => {
+    const execution: Execution = { controller: new AbortController() };
+    active = execution;
+    try {
+      const result = effect(action, { signal: execution.controller.signal, dispose });
+      if (typeof result === 'function' || result === undefined) {
+        acceptCleanup(execution, result);
+      } else {
+        Promise.resolve(result).then(
+          (callback) => acceptCleanup(execution, callback),
+          report,
+        );
+      }
+    } catch (error) {
+      report(error);
+    }
+  };
+
   const drain = (): void => {
     if (draining || !subscribed) {
       return;
@@ -175,21 +193,7 @@ export function listenActions<Action>(
         if (disposed) {
           break;
         }
-        const execution: Execution = { controller: new AbortController() };
-        active = execution;
-        try {
-          const result = effect(entry.action, { signal: execution.controller.signal, dispose });
-          if (typeof result === 'function' || result === undefined) {
-            acceptCleanup(execution, result);
-          } else {
-            Promise.resolve(result).then(
-              (callback) => acceptCleanup(execution, callback),
-              report,
-            );
-          }
-        } catch (error) {
-          report(error);
-        }
+        runEffect(entry.action);
       }
     } finally {
       draining = false;

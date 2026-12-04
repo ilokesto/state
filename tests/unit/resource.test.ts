@@ -197,6 +197,28 @@ test('resource.run: supersession abort callback starts a newer run -> skips obso
   await deferred.promise;
 });
 
+test('resource.run: pending observer starts a replacement -> starts only the current task', async () => {
+  const calls: number[] = [];
+  let replacement: Promise<ResourceResult<number>> | undefined;
+  const resource = createResource((input: number) => {
+    calls.push(input);
+    return input;
+  });
+  const stop = resource.store.subscribe(() => {
+    if (resource.store.getState().status === 'pending') {
+      stop();
+      replacement = resource.run(2);
+    }
+  });
+
+  const original = resource.run(1);
+
+  expect(calls).toEqual([2]);
+  expect((await original).status).toBe('cancelled');
+  expect(await replacement).toEqual({ status: 'success', data: 2 });
+  expect(resource.store.getState()).toEqual({ status: 'success', data: 2 });
+});
+
 for (const operation of ['cancel', 'dispose'] as const) {
   test(`resource.run: pending subscriber calls ${operation} -> never invokes cancelled task`, async () => {
     let calls = 0;
