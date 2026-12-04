@@ -227,36 +227,34 @@ export function createHistoryRuntime<State, Selection, Patch>(
     }
   }, { position: 'prepend' });
 
-  const recordCommit = (commit: StoreCommit<State>): void => {
-    const context = contexts.observe(commit.sequence);
-    if (disposed || commit.sequence <= baseline) return;
-    if (commit.source === restoreSource || commit.source === devtoolsRestoreSource) {
-      undoStack.length = 0;
-      redoStack.length = 0;
-      baseline = commit.sequence;
-      pendingReplay = undefined;
-      replayQueue.length = 0;
-      publish();
-      return;
-    }
-    const request = context?.replay;
-    const replay = request?.firstSequence !== undefined && commit.sequence >= request.firstSequence
-      ? request : undefined;
-    const ownsReplay = replay && !replay.consumed && replay.source.at(-1) === replay.entry;
-    let previous: Selection;
-    let next: Selection;
-    let recordedStep: HistoryStep<Selection> | undefined;
-    let changed: boolean;
+  const recordRestore = (sequence: number): void => {
+    undoStack.length = 0;
+    redoStack.length = 0;
+    // Unlike clear(), a restore commit only invalidates history through its
+    // own sequence, preserving contexts for already queued later commits.
+    baseline = sequence;
+    pendingReplay = undefined;
+    replayQueue.length = 0;
+    publish();
+  };
+
+  const evaluateStep = (
+    commit: StoreCommit<State>,
+    context: DispatchContext<State, Selection> | undefined,
+    ownedReplay: Replay<State, Selection> | undefined,
+  ) => {
     try {
-      previous = options.select(commit.previousState);
-      next = options.select(commit.state);
-      changed = !options.isEqual(previous, next);
-      if (ownsReplay && changed) {
-        recordedStep = replay.direction === 'undo' ? step(next, previous) : step(previous, next);
+      const previous = options.select(commit.previousState);
+      const next = options.select(commit.state);
+      const changed = !options.isEqual(previous, next);
+      let recordedStep: HistoryStep<Selection> | undefined;
+      if (ownedReplay && changed) {
+        recordedStep = ownedReplay.direction === 'undo' ? step(next, previous) : step(previous, next);
       } else if (changed && !(context?.paused ?? paused) &&
         (options.filter?.(commit.previousState, commit.state) ?? true)) {
         recordedStep = step(previous, next);
       }
+      return { changed, recordedStep };
     } catch (cause) {
       // A committed state cannot be rolled back when a pure hook fails. Drop
       // incompatible patches instead of leaving an apparently usable timeline.
@@ -269,17 +267,32 @@ export function createHistoryRuntime<State, Selection, Patch>(
       throw cause;
     }
 
-    if (replay && !replay.consumed) {
-      replay.consumed = true;
-      if (pendingReplay === replay) pendingReplay = undefined;
-      if (ownsReplay && !changed) return;
-      if (ownsReplay && recordedStep) {
-        replay.source.pop();
-        push(replay.target, { steps: [recordedStep], group: undefined });
-        publish();
-        return;
-      }
+  };
+
+  const consumeReplay = (
+    request: Replay<State, Selection> | undefined,
+    ownsReplay: boolean,
+    changed: boolean,
+    recordedStep: HistoryStep<Selection> | undefined,
+  ): boolean => {
+    if (!request || request.consumed) return false;
+    request.consumed = true;
+    if (pendingReplay === request) pendingReplay = undefined;
+    if (ownsReplay && !changed) return true;
+    if (ownsReplay && recordedStep) {
+      request.source.pop();
+      push(request.target, { steps: [recordedStep], group: undefined });
+      publish();
+      return true;
     }
+    return false;
+  };
+
+  const recordOrdinaryCommit = (
+    context: DispatchContext<State, Selection> | undefined,
+    changed: boolean,
+    recordedStep: HistoryStep<Selection> | undefined,
+  ): void => {
     if (!changed) return;
     const hadRedo = redoStack.length > 0;
     redoStack.length = 0;
@@ -295,35 +308,52 @@ export function createHistoryRuntime<State, Selection, Patch>(
     if (recordedStep || hadRedo) publish();
   };
 
-  const replay = (
-    source: HistoryEntry<Selection>[],
-    target: HistoryEntry<Selection>[],
-    direction: 'undo' | 'redo',
-  ): void => {
-    if (disposed) return;
-    if (groupDepth > 0) throw new TypeError('History replay is not allowed inside a group');
-    if (pendingReplay || contexts.observedSequence < store.getCommitSequence()) {
-      replayQueue.push({ source, target, direction, sequence: store.getCommitSequence() });
+  const recordCommit = (commit: StoreCommit<State>): void => {
+    const context = contexts.observe(commit.sequence);
+    if (disposed || commit.sequence <= baseline) return;
+    if (commit.source === restoreSource || commit.source === devtoolsRestoreSource) {
+      recordRestore(commit.sequence);
       return;
     }
-    // Replay operates only on committed history. Discard pending user intent,
-    // including when there is no entry, rather than silently committing it.
-    cancelStoreTimers(store);
-    const entry = source.at(-1);
-    if (!entry) return;
-    const current = store.getState();
-    const selected = options.select(current);
+    const request = context?.replay;
+    const replay = request?.firstSequence !== undefined && commit.sequence >= request.firstSequence
+      ? request : undefined;
+    const ownsReplay = replay !== undefined && !replay.consumed && replay.source.at(-1) === replay.entry;
+    const { changed, recordedStep } = evaluateStep(commit, context, ownsReplay ? replay : undefined);
+    if (consumeReplay(replay, ownsReplay, changed, recordedStep)) return;
+    recordOrdinaryCommit(context, changed, recordedStep);
+  };
+
+  const applyEntry = (
+    entry: HistoryEntry<Selection>,
+    selected: Selection,
+    direction: 'undo' | 'redo',
+  ): Selection => {
     let restored = selected;
     const steps = direction === 'undo' ? [...entry.steps].reverse() : entry.steps;
     for (const recorded of steps) restored = recorded[direction](restored);
+    return restored;
+  };
+
+  const moveNetZeroEntry = (
+    entry: HistoryEntry<Selection>,
+    source: HistoryEntry<Selection>[],
+    target: HistoryEntry<Selection>[],
+  ): void => {
     // A net-zero group is still one recorded operation. Consume it even when
     // replay needs no body commit; a middleware-rejected write is not consumed.
-    if (options.isEqual(selected, restored)) {
-      source.pop();
-      push(target, entry);
-      publish();
-      return;
-    }
+    source.pop();
+    push(target, entry);
+    publish();
+  };
+
+  const dispatchReplay = (
+    entry: HistoryEntry<Selection>,
+    source: HistoryEntry<Selection>[],
+    target: HistoryEntry<Selection>[],
+    direction: 'undo' | 'redo',
+    restored: Selection,
+  ): void => {
     const request: Replay<State, Selection> = {
       action: (actual) => {
         const next = options.restore(actual, restored);
@@ -342,6 +372,40 @@ export function createHistoryRuntime<State, Selection, Patch>(
         pendingReplay = undefined;
       }
     }
+  };
+
+  const executeReplay = (
+    source: HistoryEntry<Selection>[],
+    target: HistoryEntry<Selection>[],
+    direction: 'undo' | 'redo',
+  ): void => {
+    // Replay operates only on committed history. Discard pending user intent,
+    // including when there is no entry, rather than silently committing it.
+    cancelStoreTimers(store);
+    const entry = source.at(-1);
+    if (!entry) return;
+    const current = store.getState();
+    const selected = options.select(current);
+    const restored = applyEntry(entry, selected, direction);
+    if (options.isEqual(selected, restored)) {
+      moveNetZeroEntry(entry, source, target);
+      return;
+    }
+    dispatchReplay(entry, source, target, direction, restored);
+  };
+
+  const replay = (
+    source: HistoryEntry<Selection>[],
+    target: HistoryEntry<Selection>[],
+    direction: 'undo' | 'redo',
+  ): void => {
+    if (disposed) return;
+    if (groupDepth > 0) throw new TypeError('History replay is not allowed inside a group');
+    if (pendingReplay || contexts.observedSequence < store.getCommitSequence()) {
+      replayQueue.push({ source, target, direction, sequence: store.getCommitSequence() });
+      return;
+    }
+    executeReplay(source, target, direction);
   };
 
   const drainReplays = (): void => {
@@ -367,7 +431,15 @@ export function createHistoryRuntime<State, Selection, Patch>(
   });
 
   const unregisterBaseline = registerRestoreBaseline(store, clearHistory);
-  registerStoreCleanup(store, () => {
+  const stopObserversAfterTerminal = (): void => {
+    const stopTerminal = metadata.subscribeCommit((commit) => {
+      if (!commit.state.disposed) return;
+      for (const stop of subscriptions) stop();
+      subscriptions.clear();
+      stopTerminal();
+    });
+  };
+  const disposeHistory = (): void => {
     if (disposed) return;
     disposed = true;
     unsubscribe();
@@ -375,14 +447,10 @@ export function createHistoryRuntime<State, Selection, Patch>(
     clear();
     groupDepth = 0;
     group = undefined;
-    const stopTerminal = metadata.subscribeCommit((commit) => {
-      if (!commit.state.disposed) return;
-      for (const stop of subscriptions) stop();
-      subscriptions.clear();
-      stopTerminal();
-    });
+    stopObserversAfterTerminal();
     publish();
-  });
+  };
+  registerStoreCleanup(store, disposeHistory);
 
   return {
     undo: () => replay(undoStack, redoStack, 'undo'),

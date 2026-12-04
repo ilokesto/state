@@ -80,7 +80,9 @@ test('history metadata: listener disposes during notification -> all active obse
 
   store.set(1);
 
-  expect(seen.filter(entry => entry.disposed)).toEqual([
+  expect(seen).toEqual([
+    { listener: 'first', disposed: false },
+    { listener: 'second', disposed: false },
     { listener: 'first', disposed: true },
     { listener: 'second', disposed: true },
   ]);
@@ -301,6 +303,30 @@ test('undo: multiple requests after queued subscriber writes -> replays after th
   expect(store.getState()).toBe(2);
   store.redo();
   expect(store.getState()).toBe(3);
+});
+
+test('history: mixed queued replay of a net-zero group -> publishes each stack movement in request order', () => {
+  const store = history()(new Store<number>(0));
+  store.set(1);
+  store.group(() => { store.set(3); store.set(1); });
+  const depths: number[][] = [];
+  store.subscribeHistory(status => depths.push([status.undoDepth, status.redoDepth]));
+  let notifications = 0;
+  store.subscribe(() => {
+    notifications += 1;
+    if (notifications !== 1) return;
+    store.undo();
+    store.undo();
+    store.redo();
+    store.undo();
+  });
+
+  store.set(2);
+
+  expect(depths).toEqual([[3, 0], [2, 1], [1, 2], [2, 1], [1, 2]]);
+  expect(store.getState()).toBe(1);
+  expect(notifications).toBe(2);
+  dispose(store);
 });
 
 test('history metadata: reentrant writes during recording -> preserves captured states and branch depth', () => {
