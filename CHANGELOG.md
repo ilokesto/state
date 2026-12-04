@@ -1,5 +1,12 @@
 # @ilokesto/state
 
+## 2.2.1
+
+### Patch Changes
+
+- 97af9f9: Release outbox delivery metadata on disposal without changing the final observable snapshot or deleting durable operations.
+- def6363: Release owned middleware and persistence status subscription resources when installation fails, preserving the original error if cleanup also fails.
+
 ## 2.2.0
 
 ### Minor Changes
