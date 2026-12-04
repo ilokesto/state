@@ -6,6 +6,7 @@ import { pipe } from '../../src/utils/pipe';
 import { definePipeableMiddleware } from '../../src/utils/pipe/metadata';
 import { Store } from '@ilokesto/store';
 import { registerStoreCleanup } from '../../src/lib/storeCleanup';
+import { runWithStoreActionMetadata } from '../../src/lib/actionMetadata';
 
 type CounterState = {
   readonly count: number;
@@ -15,6 +16,53 @@ const failureMetadata = {
   id: 'test/failure', adds: [], requires: [], before: [], after: [],
   conflicts: [], duplicate: 'reject',
 } as const;
+
+test('DevTools: synchronous extension setup and disposal -> initializes before observation, observes messages before middleware, and stops observing before unsubscribe', () => {
+  const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const store = new Store(0);
+  const events: string[] = [];
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { __REDUX_DEVTOOLS_EXTENSION__: {
+      connect: () => ({
+        init: (state: number) => {
+          events.push(`init:${state}`);
+          if (events.length === 1) store.set(1);
+        },
+        send: (action: string, state: number) => events.push(`send:${action}:${state}`),
+        subscribe: (listener: (message: unknown) => void) => {
+          events.push('subscribe');
+          runWithStoreActionMetadata(store, { type: 'setup' }, () => {
+            listener({ type: 'DISPATCH', payload: { type: 'RESET' } });
+          });
+          return () => {
+            events.push('unsubscribe');
+            listener({ type: 'DISPATCH', payload: { type: 'RESET' } });
+            store.set(3);
+          };
+        },
+      }),
+    } },
+  });
+
+  try {
+    devtools('ordered')(store);
+    runWithStoreActionMetadata(store, { type: 'edit' }, () => store.set(2));
+    dispose(store);
+
+    expect(events).toEqual([
+      'init:0',
+      'subscribe',
+      'send:ordered:anonymous action:0',
+      'init:0',
+      'send:ordered:edit:2',
+      'unsubscribe',
+    ]);
+    expect(store.getState()).toBe(3);
+  } finally {
+    restoreBrowserGlobal('window', windowDescriptor);
+  }
+});
 
 test('pipe.create: failed middleware installation -> disposes only its original store', () => {
   const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
