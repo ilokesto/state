@@ -168,6 +168,41 @@ export function createResource<Input = void, Output = unknown>(
     }
   };
 
+  const activateExecution = (options: ResourceRunOptions) => {
+    const { promise, resolve } = Promise.withResolvers<ResourceResult<Output>>();
+    const previous = active;
+    const controller = new AbortController();
+    const onAbort = (): void => {
+      if (active === execution) {
+        cancel(options.signal?.reason);
+      }
+    };
+    const execution: Execution = {
+      controller,
+      resolve,
+      detach: () => options.signal?.removeEventListener('abort', onAbort),
+    };
+    active = execution;
+    generation += 1;
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+    return { execution, previous, promise };
+  };
+
+  const startTask = (execution: Execution, input: Input): void => {
+    try {
+      store.set({ status: 'pending' });
+      if (active === execution) {
+        // Attach both handlers even if task() reentrantly cancels this execution.
+        Promise.resolve(task(input, { signal: execution.controller.signal })).then(
+          (data) => finish(execution, { status: 'success', data }),
+          (error: unknown) => finish(execution, { status: 'error', error }),
+        );
+      }
+    } catch (error) {
+      finish(execution, { status: 'error', error });
+    }
+  };
+
   return {
     store: {
       getState: () => store.getState(),
@@ -184,40 +219,12 @@ export function createResource<Input = void, Output = unknown>(
         });
       }
 
-      const { promise, resolve } = Promise.withResolvers<ResourceResult<Output>>();
-      const previous = active;
-      const controller = new AbortController();
-      const onAbort = (): void => {
-        if (active === execution) {
-          cancel(options.signal?.reason);
-        }
-      };
-      const execution: Execution = {
-        controller,
-        resolve,
-        detach: () => options.signal?.removeEventListener('abort', onAbort),
-      };
-      active = execution;
-      generation += 1;
-      options.signal?.addEventListener('abort', onAbort, { once: true });
+      const { execution, previous, promise } = activateExecution(options);
       if (previous) {
         abort(previous, new DOMException('Resource superseded', 'AbortError'));
       }
-      if (active !== execution) {
-        return promise;
-      }
-
-      try {
-        store.set({ status: 'pending' });
-        if (active === execution) {
-          // Attach both handlers even if task() reentrantly cancels this execution.
-          Promise.resolve(task(input, { signal: controller.signal })).then(
-            (data) => finish(execution, { status: 'success', data }),
-            (error: unknown) => finish(execution, { status: 'error', error }),
-          );
-        }
-      } catch (error) {
-        finish(execution, { status: 'error', error });
+      if (active === execution) {
+        startTask(execution, input);
       }
       return promise;
     },

@@ -42,4 +42,29 @@ for (const [framework, bindResource] of Object.entries({ react, vue, solid, svel
     await deferred.promise;
     expect(binding.readOnly()).toEqual({ status: 'idle' });
   });
+
+  test(`bindResource ${framework}: previous abort callback cancels replacement signal -> skips replacement task`, async () => {
+    const deferred = Promise.withResolvers<number>();
+    const controller = new AbortController();
+    const calls: number[] = [];
+    const resource = createResource((input: number, { signal }) => {
+      calls.push(input);
+      if (input === 1) {
+        signal.addEventListener('abort', () => controller.abort('replacement cancelled'), { once: true });
+        return deferred.promise;
+      }
+      return input;
+    });
+    const binding = bindResource(resource);
+    const original = binding.run(1);
+
+    const replacement = binding.run(2, { signal: controller.signal });
+
+    expect(calls).toEqual([1]);
+    expect((await original).status).toBe('cancelled');
+    expect(await replacement).toEqual({ status: 'cancelled', reason: 'replacement cancelled' });
+    deferred.resolve(1);
+    await deferred.promise;
+    expect(binding.readOnly()).toEqual({ status: 'idle' });
+  });
 }

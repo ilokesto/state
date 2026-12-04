@@ -134,6 +134,27 @@ test('listenActions: cleanup disposes listener -> queued replacement never runs'
   expect(source.size()).toBe(0);
 });
 
+test('listenActions: abort callback disposes listener -> unsubscribes before cleanup and drops queued actions', () => {
+  const source = actionSource<number>();
+  const events: string[] = [];
+  const stop = listenActions(source, (action, { signal, dispose }) => {
+    events.push(`run:${action}`);
+    signal.addEventListener('abort', () => {
+      events.push('abort');
+      source.emit(3);
+      dispose();
+    }, { once: true });
+    return () => events.push(`cleanup:${source.size()}`);
+  }, { onError: error => { throw error; } });
+  source.emit(1);
+
+  source.emit(2);
+
+  expect(events).toEqual(['run:1', 'abort', 'cleanup:0']);
+  expect(source.size()).toBe(0);
+  stop();
+});
+
 test('listenActions: callback and cleanup throw -> reports errors while keeping future actions live', () => {
   const source = actionSource<number>();
   const errors: unknown[] = [];
