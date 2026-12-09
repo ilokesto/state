@@ -1,8 +1,8 @@
 import {
-  batch, Store, derived, createStoreFamily, withLifecycle,
+  batch, Store, derived, StoreFamily, withLifecycle,
 } from '@ilokesto/state';
 import type {
-  DerivedOptions, SourceValues, StoreFamily, StoreFamilyOptions,
+  DerivedOptions, SourceValues, StoreFamilyOptions,
   ReadableStore, WritableStore, DisposableStore, LifecycleScope, LifecycleStart,
 } from '@ilokesto/state';
 import * as react from '@ilokesto/state/react';
@@ -26,7 +26,7 @@ const familyOptions: StoreFamilyOptions<string, (ReadableStore<{ twice: number; 
   onRemove: (_store, key) => { key.toUpperCase(); },
 };
 const family: StoreFamily<string, (ReadableStore<{ twice: number; count: number }> & DisposableStore)> =
-  createStoreFamily((_key: string) => withLifecycle(combined, start), familyOptions);
+  new StoreFamily((_key: string) => withLifecycle(combined, start), familyOptions);
 const view = family.get('counter');
 
 const useReact = react.bindReadonly(view);

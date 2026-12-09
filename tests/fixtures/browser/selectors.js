@@ -12,7 +12,7 @@ import * as solid from '../../../dist/core/Solid/index.js';
 import { dispose, persist } from '../../../dist/middleware/index.js';
 import { pipe } from '../../../dist/utils/pipe/index.js';
 import {
-  batch, derived, createStoreFamily, withLifecycle,
+  batch, derived, StoreFamily, withLifecycle,
 } from '../../../dist/index.js';
 
 export function registryComposition(framework) {
@@ -26,7 +26,7 @@ export function registryComposition(framework) {
   }, { tracking: "shallow" });
   const combined = derived([tracked, doubled], ([count, doubled]) => ({ count, doubled }));
   let active = 0;
-  const family = createStoreFamily(() => withLifecycle(combined, ({ onCleanup }) => {
+  const family = new StoreFamily(() => withLifecycle(combined, ({ onCleanup }) => {
     active++;
     onCleanup(() => active--);
   }));

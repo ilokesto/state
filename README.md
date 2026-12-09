@@ -61,11 +61,11 @@ Persistence requires `key`, a storage factory, and `decode`, with explicit async
 `rehydrate()` and `flush()`.
 Call `dispose(store)` to release middleware resources; await `flush()` first if saving.
 
-### Store v3 migration
+### Store API migration
 
-State uses the registry `@ilokesto/store` v3. The framework adapters retain
+State uses the registry `@ilokesto/store`. The framework adapters retain
 `create`, `bind`, reducer dispatch, and their value-or-updater writer. For raw
-stores, use the v3 API:
+stores, use the current API:
 
 ```ts
 import { Store, derived } from '@ilokesto/state';
@@ -85,9 +85,10 @@ count.dispose();
 - `pushMiddleware` / `unshiftMiddleware` → `addMiddleware(middleware, { position: 'append' | 'prepend' })`.
 - `replaceState(value, source)` → `set(value, { bypassMiddleware: true, source })`.
 - `focus` and `trackedDerived` → `derived` with a write-back function or `{ tracking: 'shallow' }` respectively. Standalone `memoizeSelector` is no longer exported; `derived` accepts `cacheSize` for identity caching.
+- `createStoreFamily(factory, options)` → `new StoreFamily(factory, options)`. Removing `createStoreFamily` is a breaking change; import the `StoreFamily` class instead.
 
-State reexports the remaining composition utilities (`derived`, `withLifecycle`,
-`createStoreFamily`) and capability types. `ReadableStore` from State combines the
+State reexports the composition utilities (`derived`, `withLifecycle`,
+`StoreFamily`) and capability types. `ReadableStore` from State combines the
 registry's read and subscription contracts; `StoreApi` additionally requires writes.
 Use `DisposableStore` in intersections for disposable views.
 
