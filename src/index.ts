@@ -6,8 +6,8 @@ export type {
   Selector, SelectorListener, EqualityFn, Middleware,
   MiddlewareOptions, SetOptions, SubscribeOptions, Snapshot, StoreCommit,
 } from '@ilokesto/store';
-export { derived, createStoreFamily, withLifecycle } from '@ilokesto/store/utils';
-export type { DerivedOptions, SourceValues, StoreFamily, StoreFamilyOptions, DisposableStore, LifecycleScope, LifecycleStart } from '@ilokesto/store/utils';
+export { derived, StoreFamily, withLifecycle } from '@ilokesto/store/utils';
+export type { DerivedOptions, SourceValues, StoreFamilyOptions, DisposableStore, LifecycleScope, LifecycleStart } from '@ilokesto/store/utils';
 export type { ReadableStore, StoreApi } from './types/StoreApi.js';
 export { createReducer } from './lib/createReducer.js';
 export type { ReducerState } from './lib/createReducer.js';

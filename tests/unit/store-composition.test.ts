@@ -7,11 +7,18 @@ import { history, dispose } from '@ilokesto/state/middleware';
 import { pipe } from '@ilokesto/state/utils';
 import { compileTypeFiles } from '../fixtures/helpers/compileTypeFiles';
 
-test('store composition exports: registry functions -> retain one implementation and scheduler', () => {
+test('store composition exports: registry classes and functions -> retain one implementation and scheduler', () => {
   expect(state.Store).toBe(registry.Store);
   expect(state.batch).toBe(registry.batch);
-  for (const name of ['derived', 'createStoreFamily', 'withLifecycle'] as const) {
+  expect(state.StoreFamily).toBe(registryUtils.StoreFamily);
+  for (const name of ['derived', 'withLifecycle'] as const) {
     expect(state[name]).toBe(registryUtils[name]);
+  }
+  const family = new state.StoreFamily((key: string) => new registry.Store(key));
+  try {
+    expect(family.get('counter').getState()).toBe('counter');
+  } finally {
+    family.dispose();
   }
 });
 
